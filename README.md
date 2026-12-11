@@ -4,10 +4,10 @@ Turn one GitHub issue or pull request into a **read-only triage brief** in Chine
 
 ## First run
 
-MaintainerKit 0.2.0 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
+MaintainerKit 0.2.1 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.0/maintainerkit-0.2.0.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.1/maintainerkit-0.2.1.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
 It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
@@ -73,10 +73,10 @@ npx tsx triage.ts -v
 
 ## Optional persistent install
 
-The first-run command does not install MaintainerKit permanently. Install the public v0.2.0 tarball only if you want an ongoing `maintainerkit` command:
+The first-run command does not install MaintainerKit permanently. Install the public v0.2.1 tarball only if you want an ongoing `maintainerkit` command:
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.0/maintainerkit-0.2.0.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.1/maintainerkit-0.2.1.tgz
 maintainerkit --help
 maintainerkit --version
 ```
@@ -115,7 +115,7 @@ CI runs those last two commands on every push and pull request. See the [public 
 - **Category and context completeness:** for issues, a model assessment of environment, steps, expected behavior and observed behavior; for pull requests, motivation, change summary, validation evidence, and risks. It is not a probability that the report is correct.
 - **Potential duplicates:** selected from up to 50 other recent issues. This is not a search of the entire issue history.
 - **Pull requests:** the same report schema is used for change-context completeness, referenced issues, changed files, commits, and CI on the head SHA. A green check does not prove the change is correct.
-- **Evidence:** for issues, keyword-matched file lines with commit-pinned links, candidate commits from recent history, the issue timeline, or merged PRs referenced there, and checks/statuses on linked commits or cross-referenced PR heads.
+- **Evidence:** for issues, keyword-matched file lines with commit-pinned links, candidate commits from recent history, the issue timeline, or merged PRs referenced there, and checks/statuses on linked commits or cross-referenced PR heads. Explicit files get commit-pinned links; if no specific symbol match is verified, no line is invented. Optional PR sources may be missing while partial evidence remains; collection limits disclose API failures.
 - **Next step:** a suggested action and an editable reply. Nothing is sent to the reporter.
 
 **Privacy and limits:** in normal triage mode, selected issue or pull request text and excerpts from up to eight timeline comments, candidate titles and excerpts, commit messages, check names and code snippets go to the configured model endpoint. Only use repositories you may share with that provider. `--evidence-only` skips that model request but still reads GitHub and may write the returned data to stdout or `--out`; public runs may work anonymously within GitHub's shared rate limit, while authenticated runs can use code search. The model may select irrelevant evidence; inspect links before acting. “未找到” and “None” mean no supporting item was selected from the sampled evidence, not proof of absence. Optional API failures are noted separately.

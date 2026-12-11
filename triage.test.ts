@@ -26,6 +26,7 @@ import {
   renderTriageOutput,
   sameRepoIssueIds,
   sameRepoPullIds,
+  selectIssueCodeLines,
   validateCredentials,
   validateReport,
   verifiedIssueEvidence,
@@ -112,14 +113,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.deepEqual(parseCliCommand(["-v"]), { action: "version" });
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.0");
+  assert.equal(TRIAGE_VERSION, "0.2.1");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.0\r?\n$/],
+      ["--version", /^0\.2\.1\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,
@@ -171,6 +172,8 @@ function runMockedEvidenceOnly(
   options: {
     githubToken?: string;
     rateLimitMode?: "primary" | "retry-after" | "required";
+    target?: "issue" | "pr";
+    pullRequestFailure?: "detail" | "files" | "commits";
   } = {},
 ) {
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
@@ -184,6 +187,8 @@ import { writeFileSync } from "node:fs";
 
 const requests = [];
 const rateLimitMode = process.env.MOCK_RATE_LIMIT_MODE || "";
+const target = process.env.MOCK_TARGET || "issue";
+const pullRequestFailure = process.env.MOCK_PULL_REQUEST_FAILURE || "";
 let rateLimitSent = false;
 const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const response = (status, body, headers = {}) => ({
@@ -209,13 +214,60 @@ globalThis.fetch = async (input, init = {}) => {
       number: 7,
       title: "Crash when saving",
       state: "open",
-      body: "The save failure crashes the app",
+      body:
+        target === "pr"
+          ? "Improves cache lookups."
+          : "The save failure crashes the app",
       html_url: "https://github.com/acme/widget/issues/7",
       user: { login: "reporter" },
       labels: [{ name: "bug" }],
+      ...(target === "pr" ? { pull_request: {} } : {}),
     });
   }
   if (url.includes("/issues/7/timeline")) return response(200, []);
+  if (target === "pr" && url === "https://api.github.com/repos/acme/widget/pulls/7") {
+    if (pullRequestFailure === "detail")
+      return response(429, {}, { "retry-after": "4" });
+    return response(200, {
+      title: "Cache lookups",
+      draft: false,
+      merged: false,
+      merge_commit_sha: null,
+      base: { ref: "main" },
+      head: { ref: "feature/cache", sha },
+      additions: 5,
+      deletions: 2,
+      changed_files: 1,
+    });
+  }
+  if (
+    target === "pr" &&
+    url.startsWith("https://api.github.com/repos/acme/widget/pulls/7/files")
+  ) {
+    if (pullRequestFailure === "files") return response(403, {});
+    return response(200, [
+      {
+        filename: "src/cache.ts",
+        status: "modified",
+        additions: 3,
+        deletions: 1,
+        changes: 4,
+        blob_url:
+          "https://github.com/acme/widget/blob/" + sha + "/src/cache.ts",
+        patch: "@@ -1 +1 @@\n-return miss;\n+return hit;",
+      },
+    ]);
+  }
+  if (
+    target === "pr" &&
+    url.startsWith("https://api.github.com/repos/acme/widget/pulls/7/commits")
+  ) {
+    if (pullRequestFailure === "commits")
+      return response(429, {}, { "retry-after": "5" });
+    return response(200, [
+      { sha, commit: { message: "Improve cache lookup" } },
+    ]);
+  }
   if (url.includes("/issues?state=all")) return response(200, []);
   if (url === "https://api.github.com/repos/acme/widget")
     return response(200, { default_branch: "main" });
@@ -265,6 +317,8 @@ process.on("exit", () => {
     TMP: directory,
     MOCK_REQUEST_LOG: requestLogPath,
     MOCK_RATE_LIMIT_MODE: options.rateLimitMode ?? "",
+    MOCK_TARGET: options.target ?? "issue",
+    MOCK_PULL_REQUEST_FAILURE: options.pullRequestFailure ?? "",
     OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
   };
   if (options.githubToken)
@@ -395,6 +449,88 @@ test("a required endpoint still fails when GitHub rate limits it", () => {
   assert.match(
     result.stderr,
     /GitHub rate limit reached \(HTTP 429; Retry-After: 3\)/,
+  );
+});
+
+test("optional PR evidence failures preserve metadata and available evidence", () => {
+  for (const [failure, expectedKind] of [
+    ["files", "commit"],
+    ["commits", "code"],
+  ] as const) {
+    const { result, requests } = runMockedEvidenceOnly({
+      target: "pr",
+      pullRequestFailure: failure,
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.targetType, "pr");
+    assert.equal(output.pullRequest.headSha, "a".repeat(40));
+    assert.ok(
+      output.evidence.some(
+        (item: { kind: string }) => item.kind === expectedKind,
+      ),
+      JSON.stringify(output.evidence),
+    );
+    assert.match(
+      output.collectionLimits.join("\n"),
+      failure === "files"
+        ? /changed files could not be read: GitHub HTTP 403/
+        : /GitHub rate limit reached \(HTTP 429; Retry-After: 5\)/i,
+    );
+    assert.deepEqual(
+      requests.slice(0, 3).map((request) => request.url),
+      [
+        "https://api.github.com/repos/acme/widget/issues/7",
+        "https://api.github.com/repos/acme/widget/pulls/7",
+        "https://api.github.com/repos/acme/widget/pulls/7/files?per_page=50",
+      ],
+    );
+  }
+});
+
+test("PR commit rate limit stops later requests but keeps collected evidence", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    target: "pr",
+    pullRequestFailure: "commits",
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.pullRequest.headRef, "feature/cache");
+  assert.deepEqual(
+    output.evidence.map((item: { kind: string }) => item.kind),
+    ["code"],
+  );
+  assert.equal(
+    output.collectionLimits.filter((note: string) => /rate limit/i.test(note))
+      .length,
+    1,
+  );
+  const commitIndex = requests.findIndex((request) =>
+    request.url.startsWith(
+      "https://api.github.com/repos/acme/widget/pulls/7/commits",
+    ),
+  );
+  assert.ok(commitIndex >= 0);
+  assert.deepEqual(
+    requests.slice(commitIndex + 1).map((request) => request.url),
+    [],
+  );
+});
+
+test("a required PR detail endpoint exits nonzero when rate limited", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    target: "pr",
+    pullRequestFailure: "detail",
+  });
+
+  assert.equal(result.status, 1);
+  assert.equal(requests.length, 2);
+  assert.equal(result.stdout, "");
+  assert.match(
+    result.stderr,
+    /GitHub rate limit reached \(HTTP 429; Retry-After: 4\)/,
   );
 });
 
@@ -1044,5 +1180,47 @@ test("prioritizes explicit Issue file paths over noisy generic terms", () => {
   assert.deepEqual(
     rankIssueCodePaths(text, [noisy, frontend, backend], ["generic"], 2),
     [backend, frontend],
+  );
+});
+
+test("selects exact Issue identifiers and avoids weak explicit-file lines", () => {
+  const issue = [
+    "The crash reaches `collectDojoEvidence`.",
+    "```go",
+    "func FencedExample() { collectDojoEvidence() }",
+    "```",
+    "Location 231 is illustrative only.",
+  ].join("\n");
+  const source = [
+    "package debate",
+    "",
+    'import { collectDojoEvidenceV2 } from "./dojo"',
+    "func collectDojoEvidence() {",
+    "  collectDojoEvidenceLater()",
+    "}",
+    "func callDojo() {",
+    "  collectDojoEvidence()",
+    "}",
+    "from debate import collectDojoEvidence",
+  ];
+
+  assert.deepEqual(selectIssueCodeLines(issue, source, true, ["dojo"]), [3, 7]);
+  assert.deepEqual(
+    selectIssueCodeLines(
+      "The issue only names `neon_dojo.go` and uses the word dojo.",
+      source,
+      true,
+      ["dojo"],
+    ),
+    [],
+  );
+  assert.deepEqual(
+    selectIssueCodeLines(
+      "The quoted name `component` is generic; `collectDojoEvidence` is the anchor.",
+      ["const component = 1;", "func collectDojoEvidence() {", "  component()", "}"],
+      true,
+      [],
+    ),
+    [1],
   );
 });

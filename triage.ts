@@ -837,6 +837,137 @@ function explicitIssueFilePaths(
   return candidates;
 }
 
+const genericIssueIdentifiers = new Set(
+  (
+    "bug class code component data error file function import issue line main " +
+    "module package prop request response return state test value"
+  ).split(" "),
+);
+
+function issueInlineIdentifiers(text: string): string[] {
+  const unfenced = text.slice(0, MAX_REFERENCE_TEXT).replace(
+    /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm,
+    "",
+  );
+  const identifiers: string[] = [];
+  const seen = new Set<string>();
+
+  for (const code of unfenced.matchAll(/(?<!`)`([^`\r\n]+)`(?!`)/g)) {
+    const inline = code[1];
+    if (
+      /[\\/]/.test(inline) ||
+      /\.(?:c|cc|cpp|cs|go|h|hpp|java|js|jsx|kt|php|py|rb|rs|ts|tsx|vue)(?::\d+(?:-\d+)?)?$/i.test(
+        inline,
+      )
+    )
+      continue;
+    for (const match of inline.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)) {
+      const identifier = match[0];
+      const lower = identifier.toLowerCase();
+      const specific =
+        identifier.length >= 8 ||
+        identifier.includes("_") ||
+        /[a-z][A-Z]/.test(identifier);
+      if (
+        identifier.length < 4 ||
+        !specific ||
+        identifier.length > 64 ||
+        genericIssueIdentifiers.has(lower) ||
+        seen.has(identifier)
+      )
+        continue;
+      seen.add(identifier);
+      identifiers.push(identifier);
+      if (identifiers.length === 16) return identifiers;
+    }
+  }
+  return identifiers;
+}
+
+function isIssueCodeDeclaration(line: string, identifier: string): boolean {
+  const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [
+    new RegExp(
+      `^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:function|def)\\s+${escaped}\\b`,
+      "u",
+    ),
+    new RegExp(
+      `^\\s*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:class|interface|type|enum|namespace|module)\\s+${escaped}\\b`,
+      "u",
+    ),
+    new RegExp(
+      `^\\s*(?:export\\s+)?(?:const|let|var)\\s+${escaped}\\b`,
+      "u",
+    ),
+    new RegExp(
+      `^\\s*func\\s+(?:\\([^)]*\\)\\s*)?${escaped}\\s*\\(`,
+      "u",
+    ),
+  ].some((pattern) => pattern.test(line));
+}
+
+function isImportOrPackageLine(line: string): boolean {
+  const trimmed = line.trimStart();
+  return (
+    /^(?:import\b|package\b|from\s+["']|["'][^"']+["'];?$)/u.test(trimmed) ||
+    /^from\s+[A-Za-z_.][\w.]*\s+import\b/u.test(trimmed) ||
+    /^export\s+(?:\*|\{[^}]*\})\s+from\b/u.test(trimmed) ||
+    /^(?:const|let|var)\s+[^=]+\s*=\s*require\s*\(/u.test(trimmed)
+  );
+}
+
+export function selectIssueCodeLines(
+  issueText: string,
+  lines: readonly string[],
+  explicitFile: boolean,
+  terms: readonly string[],
+  limit = 3,
+): number[] {
+  const max = Math.max(0, Math.floor(limit));
+  if (!max) return [];
+
+  if (!explicitFile) {
+    const normalizedTerms = terms.map((term) => term.toLowerCase());
+    return lines
+      .flatMap((line, index) =>
+        normalizedTerms.some((term) => line.toLowerCase().includes(term))
+          ? [index]
+          : [],
+      )
+      .slice(0, max);
+  }
+
+  const anchors = issueInlineIdentifiers(issueText).map((identifier) => {
+    const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return {
+      identifier,
+      exact: new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "u"),
+    };
+  });
+  if (!anchors.length) return [];
+
+  const matches: { index: number; declaration: boolean }[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (isImportOrPackageLine(line)) continue;
+    const matched = anchors.filter((anchor) => anchor.exact.test(line));
+    if (!matched.length) continue;
+    matches.push({
+      index,
+      declaration: matched.some((anchor) =>
+        isIssueCodeDeclaration(line, anchor.identifier),
+      ),
+    });
+  }
+  return matches
+    .sort(
+      (left, right) =>
+        Number(right.declaration) - Number(left.declaration) ||
+        left.index - right.index,
+    )
+    .slice(0, max)
+    .map((match) => match.index);
+}
+
 export function rankIssueCodePaths(
   text: string,
   eligiblePaths: readonly string[],
@@ -1088,13 +1219,14 @@ async function main() {
     ) {
       const retry =
         retryAfter === null ? "" : "; Retry-After: " + retryAfter;
-      githubRateLimitError = Error(
+      const rateLimitError = Error(
         "GitHub rate limit reached (HTTP " +
           res.status +
           retry +
           "): " +
           new URL(url).pathname,
       );
+      githubRateLimitError ??= rateLimitError;
       throw githubRateLimitError;
     }
     if (!res.ok)
@@ -1130,12 +1262,7 @@ async function main() {
   const issue = await get<Issue>(root + "/issues/" + num);
   const targetType: TargetType = issue.pull_request ? "pr" : "issue";
   const body = issue.body ?? "";
-  const timeline = await optional(
-    targetType === "pr" ? "Pull Request 时间线" : "Issue 时间线",
-    targetType === "pr" ? "pull request timeline" : "issue timeline",
-    get<Timeline[]>(root + "/issues/" + num + "/timeline?per_page=100"),
-    [],
-  );
+  let timeline: Timeline[] = [];
   let pullRequest: PullRequestMetadata | undefined;
 
   async function collectCi(sha: string, reason: string) {
@@ -1185,11 +1312,9 @@ async function main() {
   }
 
   if (targetType === "pr") {
-    const [detail, files, prCommits] = await Promise.all([
-      get<PullDetail>(root + "/pulls/" + num),
-      get<PullFile[]>(root + "/pulls/" + num + "/files?per_page=50"),
-      get<Commit[]>(root + "/pulls/" + num + "/commits?per_page=20"),
-    ]);
+    // PR detail identifies the target. Files, commits, and the timeline are
+    // optional evidence and must not discard that already verified metadata.
+    const detail = await get<PullDetail>(root + "/pulls/" + num);
     pullRequest = {
       draft: detail.draft,
       merged: detail.merged,
@@ -1200,6 +1325,12 @@ async function main() {
       deletions: detail.deletions,
       changedFiles: detail.changed_files,
     };
+    const files = await optional(
+      "Pull Request 变更文件",
+      "pull request changed files",
+      get<PullFile[]>(root + "/pulls/" + num + "/files?per_page=50"),
+      [],
+    );
     for (const file of files.slice(0, 50)) {
       const patch = file.patch?.trim() ?? "";
       const patchExcerpt = patch
@@ -1225,6 +1356,12 @@ async function main() {
         excerpt: patchExcerpt,
       });
     }
+    const prCommits = await optional(
+      "Pull Request 提交",
+      "pull request commits",
+      get<Commit[]>(root + "/pulls/" + num + "/commits?per_page=20"),
+      [],
+    );
     for (const commit of prCommits.slice(0, 20))
       evidence.push({
         kind: "commit",
@@ -1234,6 +1371,12 @@ async function main() {
           say("Pull Request 提交：", "Pull request commit: ") +
           commit.commit.message.slice(0, 400),
       });
+    timeline = await optional(
+      "Pull Request 时间线",
+      "pull request timeline",
+      get<Timeline[]>(root + "/issues/" + num + "/timeline?per_page=100"),
+      [],
+    );
     const referencedIssues = sameRepoIssueIds(
       issue.title + "\n" + body,
       repo,
@@ -1257,6 +1400,12 @@ async function main() {
       say("Pull Request HEAD", "pull request head"),
     );
   } else {
+    timeline = await optional(
+      "Issue 时间线",
+      "issue timeline",
+      get<Timeline[]>(root + "/issues/" + num + "/timeline?per_page=100"),
+      [],
+    );
     const issues: Issue[] = [];
     for (let page = 1; issues.length < 50; page++) {
       const rows = await get<Issue[]>(
@@ -1463,15 +1612,16 @@ async function main() {
         !/(^|\/)(node_modules|dist|vendor|build)\//.test(f.path),
     );
     const eligibleIssuePaths = paths.map((file) => file.path);
+    const issueText = issue.title + "\n" + body;
     const explicitCandidates = rankIssueCodePaths(
-      issue.title + "\n" + body,
+      issueText,
       eligibleIssuePaths,
       terms,
       5,
     );
     const candidates = new Set(explicitCandidates);
     const explicit = new Set(
-      explicitIssueFilePaths(issue.title + "\n" + body, eligibleIssuePaths, 5),
+      explicitIssueFilePaths(issueText, eligibleIssuePaths, 5),
     );
     const term = terms.find((t) => /^[a-z][\w.-]+$/.test(t));
     if (term && !githubToken) {
@@ -1508,25 +1658,28 @@ async function main() {
       const lines = Buffer.from(file.content, "base64")
         .toString("utf8")
         .split(/\r?\n/);
-      let count = 0;
-      for (const [i, line] of lines.entries())
-        if (terms.some((t) => line.toLowerCase().includes(t))) {
-          evidence.push({
-            kind: "code",
-            label: path + ":" + (i + 1),
-            url: webpage + "/blob/" + head + "/" + encoded + "#L" + (i + 1),
-            excerpt: line.trim().slice(0, 320),
-          });
-          if (++count === 3) break;
-        }
-      if (count === 0 && explicit.has(path))
+      const selectedLines = selectIssueCodeLines(
+        issueText,
+        lines,
+        explicit.has(path),
+        terms,
+        3,
+      );
+      for (const index of selectedLines)
+        evidence.push({
+          kind: "code",
+          label: path + ":" + (index + 1),
+          url: webpage + "/blob/" + head + "/" + encoded + "#L" + (index + 1),
+          excerpt: lines[index].trim().slice(0, 320),
+        });
+      if (selectedLines.length === 0 && explicit.has(path))
         evidence.push({
           kind: "code",
           label: path,
           url: webpage + "/blob/" + head + "/" + encoded,
           excerpt: say(
-            "Issue 文本显式引用了此路径；文件已读取，但当前关键词扫描未找到匹配行。该引用本身不证明问题存在。",
-            "Issue text explicitly cites this path; the file was read, but the current keyword scan found no matching line. The reference alone does not prove a finding.",
+            "Issue 文本显式引用了此路径，但文件中没有可信的 Issue 内联代码标识符匹配，因此未选择具体行。该引用本身不证明问题存在。",
+            "Issue text explicitly cites this path, but no trustworthy Issue inline-code identifier match was found in the file, so no specific line was selected. The reference alone does not prove a finding.",
           ),
         });
     }

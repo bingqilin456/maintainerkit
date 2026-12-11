@@ -1,0 +1,13 @@
+{
+  "name": "maintainerkit",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "repository": "https://github.com/bingqilin456/maintainerkit",
+  "scripts": {
+    "test": "node --test triage.test.ts"
+  }
+}

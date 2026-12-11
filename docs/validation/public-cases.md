@@ -1,8 +1,8 @@
 # Public-case reproducibility matrix
 
-These are author-run checks against public GitHub data with MaintainerKit 0.1.0 and Node.js 24.11.1 on 2026-12-11. They are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
+These are author-run checks against public GitHub data on 2026-12-11 with mixed MaintainerKit versions (0.1.0, 0.2.0, and 0.2.1) and Node.js 24.11.1. The version and author-run details in each row apply to that row; an older baseline is not a statement that its version is current. These are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
 
-Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. For MaintainerKit 0.2.0, `GITHUB_TOKEN` is optional for public evidence-only runs, although anonymous GitHub access is limited to 60 requests per hour and normally shared with everyone behind the same IP. Without a token, authenticated code search is unavailable. Full AI reports require both `GITHUB_TOKEN` and `OPENAI_API_KEY`.
+Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. For public evidence-only runs, `GITHUB_TOKEN` is optional, although anonymous GitHub access is limited to 60 requests per hour and normally shared with everyone behind the same IP. An authenticated, read-only token raises that limit and enables code-search coverage. Full AI reports also require `OPENAI_API_KEY`. Collection limits describe bounded evidence, not a complete scan.
 
 | Public case | Command | Locally observed result | Scope |
 | --- | --- | --- | --- |
@@ -13,6 +13,38 @@ Run the commands from the repository root. The single-quoted arguments work in b
 | [changesets PR #2411](https://github.com/changesets/changesets/pull/2411) | `npx tsx triage.ts 'changesets/changesets#2411' --lang en --evidence-only --format json` | For the removed `eslint.config.js`, the evidence-only output used the exact pinned blob URL <https://github.com/changesets/changesets/blob/e7b07117723c9c24568a48a35638aa582958315e/eslint.config.js>. | Exercises only the removed-file URL regression: the link is a verified earlier-version blob, not a head-relative URL. It is not a review of the pull request or a claim about the change's correctness. |
 | **v0.2.1 author-run regression: [DebateForge #44](https://github.com/bingqilin456/DebateForge/issues/44)** | `npx tsx triage.ts 'bingqilin456/DebateForge#44' --lang en --evidence-only --format json` | At commit [`ebf4aa0566726c1f7cd0d8e4b8f0186bace20482`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), v0.2.0 linked the [Go package/import lines](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/backend/internal/debate/neon_dojo.go) and the [Vue import line](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/components/debate/FirstTurnPanel.vue). With the same command, the root-tested v0.2.1 candidate resolved the Go match to the verified [`collectDojoEvidence` declaration](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/backend/internal/debate/neon_dojo.go#L231) and kept `FirstTurnPanel.vue` file-only; those assertions succeeded. | Author-run local regression evidence only. It makes no claim of cause, adoption, or benchmark performance. |
 
+### Cross-repository replay (v0.2.1)
+
+On 2026-12-11, an author ran authenticated `--evidence-only` checks with Node.js 24.11.1 from released MaintainerKit v0.2.1 at source commit [`1e6e2bf7f85e36581ab81c0d54e6224d35178c6e`](https://github.com/bingqilin456/maintainerkit/commit/1e6e2bf7f85e36581ab81c0d54e6224d35178c6e). For each pull request, the packet's `headSha`, changed-file `filename` set, and `blob_url` values were compared with direct GitHub REST pull detail and the first 50 pull-request files. Related closing references were checked through GitHub pull-request metadata/text; the CI counts below are sampled records from the authenticated packet.
+
+All six head SHAs independently matched. Across the six rows, 62/62 sampled file links matched, and 4/4 asserted related Issues matched. The two N/A cells mean no related-Issue assertion was made; they do not assert absence.
+
+| Pull request | Head SHA matched | Files / blob URLs | Related Issue | CI records |
+| --- | --- | --- | --- | --- |
+| [pallets/flask#6133](https://github.com/pallets/flask/pull/6133) | [`89992954ec71b594b1b911f98977cdc8ad46a057`](https://github.com/pallets/flask/commit/89992954ec71b594b1b911f98977cdc8ad46a057) | 3/3 | [#3193](https://github.com/pallets/flask/issues/3193) | 12 |
+| [pallets/flask#6095](https://github.com/pallets/flask/pull/6095) | [`5ce121dd841e2dc2594d0ed3954278f4101d3521`](https://github.com/pallets/flask/commit/5ce121dd841e2dc2594d0ed3954278f4101d3521) | 2/2 | [#6071](https://github.com/pallets/flask/issues/6071) | 12 |
+| [vitejs/vite#24382](https://github.com/vitejs/vite/pull/24382) | [`76362c09bfd9b23827ad190c351d2b4a5396624e`](https://github.com/vitejs/vite/commit/76362c09bfd9b23827ad190c351d2b4a5396624e) | 3/3 | [#23704](https://github.com/vitejs/vite/issues/23704) | 13 |
+| [amannn/action-semantic-pull-request#295](https://github.com/amannn/action-semantic-pull-request/pull/295) | [`1337dc5030fa93125957053c3bddd98be5056de3`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3) | 2/2 | [#294](https://github.com/amannn/action-semantic-pull-request/issues/294) | 0 (run succeeded) |
+| [cli/cli#15306](https://github.com/cli/cli/pull/15306) | [`b9fc8ef0dca723e85a82dcf652ddb9b170b15d27`](https://github.com/cli/cli/commit/b9fc8ef0dca723e85a82dcf652ddb9b170b15d27) | 2/2 | N/A | 12 |
+| [changesets/changesets#2411](https://github.com/changesets/changesets/pull/2411) | [`b964453121f92c8e1ec37fa369562af951647c04`](https://github.com/changesets/changesets/commit/b964453121f92c8e1ec37fa369562af951647c04) | 50 of 51; 50/50 links | N/A | 13 |
+
+The v0.2.1 baseline changesets packet returned 50 file records while direct pull detail reported 51 changed files. All 50 returned `blob_url` values matched the REST page, including the removed [`eslint.config.js`](https://github.com/changesets/changesets/blob/e7b07117723c9c24568a48a35638aa582958315e/eslint.config.js) link to its earlier-version blob. v0.2.1 emitted no `collectionLimits` note for that 50-record cap; this observed documentation defect motivated v0.2.2. A separately authenticated v0.2.2 live replay of changesets#2411 reported `collectionLimits` files `50 of 51` and CI check runs `12 of 20`; the removed `eslint.config.js` pinned original URL remained correct. A second authenticated v0.2.2 live replay of pallets/flask#6133 in `zh` reported CI check runs `12 of 14`. The earlier statement that "this replay did not verify a post-fix result" is limited to the v0.2.1 baseline; the v0.2.2 observations are separate replay results. These are author-run results, not evidence of independent adoption or endorsement.
+
+A Vite #24382 attempt failed during fetch before producing packet data; one rerun succeeded. A separate initial amannn #295 attempt returned partial file evidence; a healthy replay matched the row above. These failed or partial attempts are not counted as successful replay results, and GitHub data may drift after 2026-12-11. This is a spot check, not evidence of a real adopter, population-level accuracy, a root cause, complete CI coverage, or time savings.
+
+Set `GITHUB_TOKEN` in the environment without printing it, check out the released source commit, and run this cross-platform template from the repository root:
+
+```sh
+npx tsx triage.ts '<owner>/<repo>#<number>' --lang en --evidence-only --format json
+```
+
+For a direct comparison, these optional authenticated GitHub CLI commands return the pull detail and first 50 files:
+
+```sh
+gh api 'repos/<owner>/<repo>/pulls/<number>'
+gh api 'repos/<owner>/<repo>/pulls/<number>/files?per_page=50&page=1'
+```
+
 ### Credential-free PR #295 evidence excerpt
 
 > **Attribution and scope:** This is a concise excerpt of the author-run MaintainerKit 0.1.0 observation recorded in the [PR #295](https://github.com/amannn/action-semantic-pull-request/pull/295) row above. It is not upstream endorsement, independent verification, independent adoption, or official approval. It is kept in this document so readers can inspect one observed result when credentials are unavailable or a live run is rate-limited.
@@ -21,7 +53,7 @@ Run the commands from the repository root. The single-quoted arguments work in b
 
 ## Manual reproduction check
 
-1. Use MaintainerKit 0.2.0 from <https://github.com/bingqilin456/maintainerkit/releases/tag/v0.2.0>. Public evidence-only runs can use GitHub anonymously; add a read-only `GITHUB_TOKEN` if the shared limit blocks them or if code-search coverage is needed. Add `OPENAI_API_KEY` only for the full-triage row. Never print or commit either secret.
+1. The historical commands above were recorded with the version named in their row. Choose the matching version above for each reproduction. For the v0.2.1 cross-repository replay, use its released source commit and the command template above. Public evidence-only runs can use GitHub anonymously; add a read-only `GITHUB_TOKEN` if the shared limit blocks them or if code-search coverage is needed. Add `OPENAI_API_KEY` only for the full-triage row. Never print or commit either secret.
 2. Run the evidence-only commands first. In each JSON packet, check `formatVersion`, `targetType`, the case-specific counts, `collectionLimits`, the linked Issue, and the PR head SHA against the public links above.
 3. Run the full-triage command and inspect `report.category`, the reference to #294, `report.ci`, and the presence of `report.reply`. Do not write generated reports into the repository.
 4. Record the MaintainerKit version, Node.js version, command, and non-secret output if a result differs. To report a reproducible problem or suggest a documentation improvement, use the repo-owned [release feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md); do not do so automatically.

@@ -40,6 +40,7 @@ type PullDetail = {
   additions: number;
   deletions: number;
   changed_files: number;
+  commits: number;
 };
 type PullFile = {
   filename: string;
@@ -1199,6 +1200,34 @@ async function main() {
   const evidence: Evidence[] = [];
   const observedMerges: number[] = [];
   const say = (zh: string, en: string) => localized(lang, zh, en);
+  const addSamplingNote = (
+    zhKind: string,
+    enKind: string,
+    emitted: number,
+    total: number,
+    sha?: string,
+  ) => {
+    const zhScope = sha ? "（提交 " + sha.slice(0, 10) + "）" : "";
+    const enScope = sha ? " (commit " + sha.slice(0, 10) + ")" : "";
+    notes.add(
+      say(
+        zhKind +
+          zhScope +
+          "：确定性抽样 " +
+          emitted +
+          " / " +
+          total +
+          "；未尝试分页或额外请求。",
+        enKind +
+          enScope +
+          ": sampled " +
+          emitted +
+          " of " +
+          total +
+          " deterministically; no pagination or extra request was attempted.",
+      ),
+    );
+  };
   let githubRateLimitError: Error | undefined;
   async function get<T>(url: string): Promise<T> {
     if (githubRateLimitError) throw githubRateLimitError;
@@ -1272,6 +1301,7 @@ async function main() {
         "Checks",
         "checks",
         get<{
+          total_count?: number;
           check_runs: {
             name: string;
             html_url: string;
@@ -1284,13 +1314,15 @@ async function main() {
       optional(
         "Commit Status",
         "commit status",
-        get<{ statuses: { context: string; state: string }[] }>(
-          base + "/status?per_page=100",
-        ),
+        get<{
+          total_count?: number;
+          statuses: { context: string; state: string }[];
+        }>(base + "/status?per_page=100"),
         { statuses: [] },
       ),
     ]);
-    for (const check of checks.check_runs.slice(0, 12))
+    const selectedChecks = checks.check_runs.slice(0, 12);
+    for (const check of selectedChecks)
       evidence.push({
         kind: "ci",
         label: check.name,
@@ -1302,13 +1334,32 @@ async function main() {
           " · " +
           (check.conclusion ?? check.status),
       });
-    for (const state of status.statuses.slice(0, 12))
+    const selectedStatuses = status.statuses.slice(0, 12);
+    for (const state of selectedStatuses)
       evidence.push({
         kind: "ci",
         label: state.context,
         url: webpage + "/commit/" + sha,
         excerpt: reason + " · " + sha.slice(0, 10) + " · " + state.state,
       });
+    const checkTotal = checks.total_count ?? checks.check_runs.length;
+    if (checkTotal > selectedChecks.length)
+      addSamplingNote(
+        "CI 检查运行",
+        "CI check runs",
+        selectedChecks.length,
+        checkTotal,
+        sha,
+      );
+    const statusTotal = status.total_count ?? status.statuses.length;
+    if (statusTotal > selectedStatuses.length)
+      addSamplingNote(
+        "提交状态",
+        "commit statuses",
+        selectedStatuses.length,
+        statusTotal,
+        sha,
+      );
   }
 
   if (targetType === "pr") {
@@ -1325,52 +1376,72 @@ async function main() {
       deletions: detail.deletions,
       changedFiles: detail.changed_files,
     };
-    const files = await optional(
+    const files = await optional<PullFile[] | null>(
       "Pull Request 变更文件",
       "pull request changed files",
       get<PullFile[]>(root + "/pulls/" + num + "/files?per_page=50"),
-      [],
+      null,
     );
-    for (const file of files.slice(0, 50)) {
-      const patch = file.patch?.trim() ?? "";
-      const patchExcerpt = patch
-        ? patch.length > MAX_PATCH_EXCERPT
-          ? patch.slice(0, MAX_PATCH_EXCERPT) +
-            say("\n…（补丁已截断）", "\n... (patch truncated)")
-          : patch
-        : say(
-            "未提供补丁（可能是二进制文件或大文件）。",
-            "No patch supplied (possibly a binary or large file).",
-          );
-      evidence.push({
-        kind: "code",
-        label:
-          file.filename +
-          " · " +
-          file.status +
-          " · +" +
-          file.additions +
-          " / -" +
-          file.deletions,
-        url: pullFileEvidenceUrl(repo, num, file.filename, file.blob_url),
-        excerpt: patchExcerpt,
-      });
+    if (files) {
+      const selectedFiles = files.slice(0, 50);
+      for (const file of selectedFiles) {
+        const patch = file.patch?.trim() ?? "";
+        const patchExcerpt = patch
+          ? patch.length > MAX_PATCH_EXCERPT
+            ? patch.slice(0, MAX_PATCH_EXCERPT) +
+              say("\n…（补丁已截断）", "\n... (patch truncated)")
+            : patch
+          : say(
+              "未提供补丁（可能是二进制文件或大文件）。",
+              "No patch supplied (possibly a binary or large file).",
+            );
+        evidence.push({
+          kind: "code",
+          label:
+            file.filename +
+            " · " +
+            file.status +
+            " · +" +
+            file.additions +
+            " / -" +
+            file.deletions,
+          url: pullFileEvidenceUrl(repo, num, file.filename, file.blob_url),
+          excerpt: patchExcerpt,
+        });
+      }
+      if (detail.changed_files > selectedFiles.length)
+        addSamplingNote(
+          "Pull Request 变更文件",
+          "pull request changed files",
+          selectedFiles.length,
+          detail.changed_files,
+        );
     }
-    const prCommits = await optional(
+    const prCommits = await optional<Commit[] | null>(
       "Pull Request 提交",
       "pull request commits",
       get<Commit[]>(root + "/pulls/" + num + "/commits?per_page=20"),
-      [],
+      null,
     );
-    for (const commit of prCommits.slice(0, 20))
-      evidence.push({
-        kind: "commit",
-        label: commit.sha.slice(0, 10),
-        url: webpage + "/commit/" + commit.sha,
-        excerpt:
-          say("Pull Request 提交：", "Pull request commit: ") +
-          commit.commit.message.slice(0, 400),
-      });
+    if (prCommits) {
+      const selectedCommits = prCommits.slice(0, 20);
+      for (const commit of selectedCommits)
+        evidence.push({
+          kind: "commit",
+          label: commit.sha.slice(0, 10),
+          url: webpage + "/commit/" + commit.sha,
+          excerpt:
+            say("Pull Request 提交：", "Pull request commit: ") +
+            commit.commit.message.slice(0, 400),
+        });
+      if (detail.commits > selectedCommits.length)
+        addSamplingNote(
+          "Pull Request 提交",
+          "pull request commits",
+          selectedCommits.length,
+          detail.commits,
+        );
+    }
     timeline = await optional(
       "Pull Request 时间线",
       "pull request timeline",

@@ -113,14 +113,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.deepEqual(parseCliCommand(["-v"]), { action: "version" });
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.1");
+  assert.equal(TRIAGE_VERSION, "0.2.2");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.1\r?\n$/],
+      ["--version", /^0\.2\.2\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,
@@ -174,6 +174,7 @@ function runMockedEvidenceOnly(
     rateLimitMode?: "primary" | "retry-after" | "required";
     target?: "issue" | "pr";
     pullRequestFailure?: "detail" | "files" | "commits";
+    collectionFixture?: "healthy" | "overflow";
   } = {},
 ) {
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
@@ -189,6 +190,7 @@ const requests = [];
 const rateLimitMode = process.env.MOCK_RATE_LIMIT_MODE || "";
 const target = process.env.MOCK_TARGET || "issue";
 const pullRequestFailure = process.env.MOCK_PULL_REQUEST_FAILURE || "";
+const collectionFixture = process.env.MOCK_COLLECTION_FIXTURE || "";
 let rateLimitSent = false;
 const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const response = (status, body, headers = {}) => ({
@@ -237,7 +239,8 @@ globalThis.fetch = async (input, init = {}) => {
       head: { ref: "feature/cache", sha },
       additions: 5,
       deletions: 2,
-      changed_files: 1,
+      changed_files: collectionFixture === "overflow" ? 51 : 1,
+      commits: collectionFixture === "overflow" ? 21 : 1,
     });
   }
   if (
@@ -245,6 +248,24 @@ globalThis.fetch = async (input, init = {}) => {
     url.startsWith("https://api.github.com/repos/acme/widget/pulls/7/files")
   ) {
     if (pullRequestFailure === "files") return response(403, {});
+    if (collectionFixture === "overflow")
+      return response(
+        200,
+        Array.from({ length: 50 }, (_, index) => ({
+          filename: "src/file-" + (index + 1) + ".ts",
+          status: "modified",
+          additions: 1,
+          deletions: 0,
+          changes: 1,
+          blob_url:
+            "https://github.com/acme/widget/blob/" +
+            sha +
+            "/src/file-" +
+            (index + 1) +
+            ".ts",
+          patch: "@@ -1 +1 @@\n-old;\n+new;",
+        })),
+      );
     return response(200, [
       {
         filename: "src/cache.ts",
@@ -264,9 +285,57 @@ globalThis.fetch = async (input, init = {}) => {
   ) {
     if (pullRequestFailure === "commits")
       return response(429, {}, { "retry-after": "5" });
+    if (collectionFixture === "overflow")
+      return response(
+        200,
+        Array.from({ length: 20 }, (_, index) => ({
+          sha: (index + 1).toString(16).padStart(40, "c"),
+          commit: { message: "Pull request commit " + (index + 1) },
+        })),
+      );
     return response(200, [
       { sha, commit: { message: "Improve cache lookup" } },
     ]);
+  }
+  if (
+    target === "pr" &&
+    collectionFixture &&
+    url ===
+      "https://api.github.com/repos/acme/widget/commits/" +
+        sha +
+        "/check-runs?per_page=100"
+  ) {
+    const count = collectionFixture === "overflow" ? 25 : 1;
+    return response(200, {
+      total_count: count,
+      check_runs: Array.from({ length: count }, (_, index) => ({
+        name: "check-" + (index + 1),
+        html_url:
+          "https://github.com/acme/widget/commit/" +
+          sha +
+          "/checks/" +
+          (index + 1),
+        status: "completed",
+        conclusion: "success",
+      })),
+    });
+  }
+  if (
+    target === "pr" &&
+    collectionFixture &&
+    url ===
+      "https://api.github.com/repos/acme/widget/commits/" +
+        sha +
+        "/status?per_page=100"
+  ) {
+    const count = collectionFixture === "overflow" ? 18 : 1;
+    return response(200, {
+      ...(collectionFixture === "healthy" ? { total_count: 1 } : {}),
+      statuses: Array.from({ length: count }, (_, index) => ({
+        context: "status-" + (index + 1),
+        state: "success",
+      })),
+    });
   }
   if (url.includes("/issues?state=all")) return response(200, []);
   if (url === "https://api.github.com/repos/acme/widget")
@@ -319,6 +388,7 @@ process.on("exit", () => {
     MOCK_RATE_LIMIT_MODE: options.rateLimitMode ?? "",
     MOCK_TARGET: options.target ?? "issue",
     MOCK_PULL_REQUEST_FAILURE: options.pullRequestFailure ?? "",
+    MOCK_COLLECTION_FIXTURE: options.collectionFixture ?? "",
     OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
   };
   if (options.githubToken)
@@ -486,7 +556,98 @@ test("optional PR evidence failures preserve metadata and available evidence", (
         "https://api.github.com/repos/acme/widget/pulls/7/files?per_page=50",
       ],
     );
+    assert.doesNotMatch(
+      output.collectionLimits.join("\n"),
+      failure === "files"
+        ? /pull request changed files: sampled/i
+        : /pull request commits: sampled/i,
+    );
   }
+});
+
+test("PR evidence reports deterministic sampling without changing caps or requests", () => {
+  const overflow = runMockedEvidenceOnly({
+    target: "pr",
+    collectionFixture: "overflow",
+  });
+  assert.equal(overflow.result.status, 0, overflow.result.stderr);
+  const output = JSON.parse(overflow.result.stdout);
+  const evidence = output.evidence as {
+    id: number;
+    kind: string;
+    label: string;
+    url: string;
+    excerpt: string;
+  }[];
+
+  assert.deepEqual(
+    evidence.map((item) => item.kind),
+    [
+      ...Array<string>(50).fill("code"),
+      ...Array<string>(20).fill("commit"),
+      ...Array<string>(24).fill("ci"),
+    ],
+  );
+  assert.deepEqual(
+    Object.keys(evidence[0]).sort(),
+    ["excerpt", "id", "kind", "label", "url"],
+  );
+  assert.equal(evidence[49].label.startsWith("src/file-50.ts"), true);
+  assert.equal(
+    output.collectionLimits.filter((note: string) =>
+      /sampled .* deterministically/i.test(note),
+    ).length,
+    4,
+  );
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /pull request changed files: sampled 50 of 51 deterministically/,
+  );
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /pull request commits: sampled 20 of 21 deterministically/,
+  );
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /CI check runs \(commit aaaaaaaaaa\): sampled 12 of 25 deterministically/,
+  );
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /commit statuses \(commit aaaaaaaaaa\): sampled 12 of 18 deterministically/,
+  );
+  assert.equal(overflow.requests.length, 7);
+  assert.ok(overflow.requests.every((request) => !/[?&]page=/.test(request.url)));
+  assert.equal(
+    overflow.requests.filter((request) =>
+      request.url.startsWith(
+        "https://api.github.com/repos/acme/widget/pulls/7/files",
+      ),
+    ).length,
+    1,
+  );
+  assert.equal(
+    overflow.requests.filter((request) =>
+      request.url.startsWith(
+        "https://api.github.com/repos/acme/widget/pulls/7/commits",
+      ),
+    ).length,
+    1,
+  );
+
+  const healthy = runMockedEvidenceOnly({
+    target: "pr",
+    collectionFixture: "healthy",
+  });
+  assert.equal(healthy.result.status, 0, healthy.result.stderr);
+  const healthyOutput = JSON.parse(healthy.result.stdout);
+  assert.deepEqual(
+    healthyOutput.evidence.map((item: { kind: string }) => item.kind),
+    ["code", "commit", "ci", "ci"],
+  );
+  assert.doesNotMatch(
+    healthyOutput.collectionLimits.join("\n"),
+    /sampled|确定性抽样/i,
+  );
 });
 
 test("PR commit rate limit stops later requests but keeps collected evidence", () => {

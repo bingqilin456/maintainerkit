@@ -9,16 +9,23 @@ type Issue = {
   title: string;
   state: string;
   body: string | null;
+  html_url?: string;
+  created_at?: string;
+  updated_at?: string;
+  user?: { login: string };
+  labels?: { name: string }[];
   pull_request?: unknown;
 };
 type Commit = { sha: string; commit: { message: string } };
 type Timeline = {
   event: string;
   body?: string;
+  created_at?: string;
+  user?: { login: string };
   commit_url?: string;
   source?: { issue?: { url: string; pull_request?: unknown } };
 };
-type Evidence = {
+export type Evidence = {
   kind: "issue" | "code" | "commit" | "ci";
   label: string;
   url: string;
@@ -31,10 +38,13 @@ type PullDetail = {
   merge_commit_sha: string | null;
 };
 export type Language = "zh" | "en";
+export type OutputFormat = "md" | "json";
 export type CliOptions = {
   repo: string;
   issue: string;
   lang: Language;
+  format: OutputFormat;
+  evidenceOnly: boolean;
   out?: string;
 };
 export type Report = {
@@ -47,6 +57,28 @@ export type Report = {
   ci: number[];
   next: string;
   reply: string;
+};
+export type EvidenceBundle = {
+  formatVersion: 1;
+  repo: string;
+  issue: {
+    number: number;
+    title: string;
+    state: string;
+    body: string | null;
+    url: string;
+    author: string | null;
+    labels: string[];
+    createdAt: string | null;
+    updatedAt: string | null;
+  };
+  discussion: {
+    author: string | null;
+    createdAt: string | null;
+    body: string;
+  }[];
+  evidence: (Evidence & { id: number })[];
+  collectionLimits: string[];
 };
 
 const MAX_PULL_LOOKUPS = 20;
@@ -77,51 +109,269 @@ const reportSchema = object({
 });
 
 export function parseCliArgs(args: string[]): CliOptions {
+  const requestedLang: Language = args.some(
+    (arg, index) => arg === "--lang" && args[index + 1] === "en",
+  )
+    ? "en"
+    : "zh";
+  const cliError = (zh: string, en: string) =>
+    Error(requestedLang === "en" ? en : zh);
   let lang: Language = "zh";
+  let format: OutputFormat = "md";
+  let evidenceOnly = false;
   let out: string | undefined;
   let langSeen = false;
+  let formatSeen = false;
+  let evidenceOnlySeen = false;
   let outSeen = false;
   const positionals: string[] = [];
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--lang") {
-      if (langSeen) throw Error("--lang 只能指定一次");
+      if (langSeen)
+        throw cliError("--lang 只能指定一次", "--lang may only be set once");
       langSeen = true;
       const value = args[++index];
       if (value !== "zh" && value !== "en")
-        throw Error("--lang 必须是 zh 或 en");
+        throw cliError(
+          "--lang 必须是 zh 或 en",
+          "--lang must be zh or en",
+        );
       lang = value;
       continue;
     }
+    if (arg === "--format") {
+      if (formatSeen)
+        throw cliError(
+          "--format 只能指定一次",
+          "--format may only be set once",
+        );
+      formatSeen = true;
+      const value = args[++index];
+      if (value !== "md" && value !== "json")
+        throw cliError(
+          "--format 必须是 md 或 json",
+          "--format must be md or json",
+        );
+      format = value;
+      continue;
+    }
+    if (arg === "--evidence-only") {
+      if (evidenceOnlySeen)
+        throw cliError(
+          "--evidence-only 只能指定一次",
+          "--evidence-only may only be set once",
+        );
+      evidenceOnlySeen = true;
+      evidenceOnly = true;
+      continue;
+    }
     if (arg === "--out") {
-      if (outSeen) throw Error("--out 只能指定一次");
+      if (outSeen)
+        throw cliError("--out 只能指定一次", "--out may only be set once");
       outSeen = true;
       const value = args[++index];
       if (!value || value.startsWith("--"))
-        throw Error("--out 需要一个文件路径");
+        throw cliError(
+          "--out 需要一个文件路径",
+          "--out requires a file path",
+        );
       out = value;
       continue;
     }
-    if (arg.startsWith("-")) throw Error("未知选项：" + arg);
+    if (arg.startsWith("-"))
+      throw cliError("未知选项：" + arg, "Unknown option: " + arg);
     positionals.push(arg);
   }
 
   if (positionals.length !== 1)
-    throw Error("用法：npx tsx triage.ts 'owner/repo#123'");
+    throw cliError(
+      "用法：npx tsx triage.ts 'owner/repo#123'",
+      "Usage: npx tsx triage.ts 'owner/repo#123'",
+    );
   const match = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(positionals[0]);
   if (
     !match ||
     match[1].split("/").some((segment) => /^\.{1,2}$/.test(segment))
   )
-    throw Error("用法：npx tsx triage.ts 'owner/repo#123'");
+    throw cliError(
+      "用法：npx tsx triage.ts 'owner/repo#123'",
+      "Usage: npx tsx triage.ts 'owner/repo#123'",
+    );
 
   return {
     repo: match[1],
     issue: match[2],
     lang,
+    format,
+    evidenceOnly,
     ...(out ? { out } : {}),
   };
+}
+
+function localized(lang: Language, zh: string, en: string): string {
+  return lang === "en" ? en : zh;
+}
+
+function plainInline(value: string): string {
+  return value
+    .replace(/\s+/g, " ")
+    .replace(/[\\`*_{}\[\]<>|#]/g, "\\$&")
+    .trim();
+}
+
+function codeBlock(value: string): string {
+  const longestFence = Math.max(
+    0,
+    ...(value.match(/`+/g) ?? []).map((fence) => fence.length),
+  );
+  const fence = "`".repeat(Math.max(3, longestFence + 1));
+  return fence + "text\n" + value + "\n" + fence;
+}
+
+export function validateCredentials(
+  options: Pick<CliOptions, "lang" | "evidenceOnly">,
+  env: { GITHUB_TOKEN?: string; OPENAI_API_KEY?: string },
+): string | undefined {
+  if (!env.GITHUB_TOKEN?.trim())
+    return localized(
+      options.lang,
+      "请设置 GITHUB_TOKEN",
+      "Set GITHUB_TOKEN",
+    );
+  if (!options.evidenceOnly && !env.OPENAI_API_KEY?.trim())
+    return localized(
+      options.lang,
+      "请设置 OPENAI_API_KEY，或使用 --evidence-only",
+      "Set OPENAI_API_KEY, or use --evidence-only",
+    );
+  return undefined;
+}
+
+export function buildEvidenceBundle(
+  repo: string,
+  issue: Issue,
+  timeline: Timeline[],
+  evidence: Evidence[],
+  collectionLimits: string[],
+): EvidenceBundle {
+  return {
+    formatVersion: 1,
+    repo,
+    issue: {
+      number: issue.number,
+      title: issue.title,
+      state: issue.state,
+      body: issue.body,
+      url: issue.html_url ?? "https://github.com/" + repo + "/issues/" + issue.number,
+      author: issue.user?.login ?? null,
+      labels: (issue.labels ?? []).map((label) => label.name),
+      createdAt: issue.created_at ?? null,
+      updatedAt: issue.updated_at ?? null,
+    },
+    discussion: timeline
+      .filter((event) => event.event === "commented" && event.body)
+      .map((event) => ({
+        author: event.user?.login ?? null,
+        createdAt: event.created_at ?? null,
+        body: event.body!,
+      })),
+    evidence: evidence.map((item, id) => ({ id, ...item })),
+    collectionLimits,
+  };
+}
+
+export function renderEvidenceBundle(
+  bundle: EvidenceBundle,
+  lang: Language,
+  format: OutputFormat,
+): string {
+  if (format === "json")
+    return JSON.stringify(bundle, null, 2);
+
+  const unknown = localized(lang, "未知", "Unknown");
+  const notProvided = localized(lang, "未提供", "Not provided");
+  const issueBody = bundle.issue.body?.trim() || notProvided;
+  const labels = bundle.issue.labels.length
+    ? bundle.issue.labels.map(plainInline).join(", ")
+    : localized(lang, "无", "None");
+  const metadata = [
+    localized(lang, "仓库：", "Repository: ") + bundle.repo,
+    localized(lang, "Issue：", "Issue: ") +
+      "[#" +
+      bundle.issue.number +
+      "](<" +
+      bundle.issue.url +
+      ">) " +
+      plainInline(bundle.issue.title),
+    localized(lang, "状态：", "State: ") + bundle.issue.state,
+    localized(lang, "作者：", "Author: ") +
+      (bundle.issue.author ? plainInline(bundle.issue.author) : unknown),
+    localized(lang, "标签：", "Labels: ") + labels,
+    localized(lang, "创建时间：", "Created: ") +
+      (bundle.issue.createdAt ?? unknown),
+    localized(lang, "更新时间：", "Updated: ") +
+      (bundle.issue.updatedAt ?? unknown),
+  ];
+  const lines = [
+    localized(
+      lang,
+      "# MaintainerKit 证据包",
+      "# MaintainerKit evidence bundle",
+    ),
+    metadata.join("\n"),
+    localized(lang, "## Issue 正文", "## Issue body"),
+    codeBlock(issueBody),
+  ];
+  if (bundle.discussion.length) {
+    lines.push(
+      localized(lang, "## Issue 讨论", "## Issue discussion"),
+    );
+    for (const [index, comment] of bundle.discussion.entries()) {
+      lines.push(
+        localized(
+          lang,
+          "### 评论 " + (index + 1),
+          "### Comment " + (index + 1),
+        ),
+        localized(lang, "作者：", "Author: ") +
+          (comment.author ? plainInline(comment.author) : unknown) +
+          "\n" +
+          localized(lang, "时间：", "Time: ") +
+          (comment.createdAt ?? unknown),
+        codeBlock(comment.body),
+      );
+    }
+  }
+  lines.push(
+    localized(lang, "## 证据", "## Evidence"),
+    bundle.evidence.length
+      ? bundle.evidence
+          .map(
+            (item) =>
+              "### [" +
+              item.id +
+              "] " +
+              item.kind +
+              " · " +
+              plainInline(item.label) +
+              "\n\n" +
+              localized(lang, "链接：", "URL: ") +
+              "<" +
+              item.url +
+              ">\n\n" +
+              codeBlock(item.excerpt),
+          )
+          .join("\n\n")
+      : localized(lang, "未收集到证据。", "No evidence collected."),
+  );
+  if (bundle.collectionLimits.length)
+    lines.push(
+      localized(lang, "## 采集限制", "## Collection limits"),
+      bundle.collectionLimits.map((note) => "- " + note).join("\n"),
+    );
+  return lines.join("\n\n");
 }
 
 export function buildPromptInstructions(lang: Language): string {
@@ -301,22 +551,48 @@ export function renderReport(
   return lines.join("\n\n");
 }
 
+export function renderTriageOutput(
+  report: Report,
+  bundle: EvidenceBundle,
+  observedMerges: number[],
+  lang: Language,
+  format: OutputFormat,
+): string {
+  if (format === "md")
+    return renderReport(
+      report,
+      bundle.evidence,
+      lang,
+      observedMerges,
+      bundle.collectionLimits,
+    );
+  return JSON.stringify(
+    {
+      ...bundle,
+      report,
+      observedMergeEvidenceIds: observedMerges,
+    },
+    null,
+    2,
+  );
+}
+
 async function main() {
-  const { repo, issue: num, lang, out } = parseCliArgs(
+  const { repo, issue: num, lang, format, evidenceOnly, out } = parseCliArgs(
     process.argv.slice(2),
   );
   if (existsSync(".env")) process.loadEnvFile(".env");
   const { GITHUB_TOKEN, OPENAI_API_KEY } = process.env;
-  if (!GITHUB_TOKEN || !OPENAI_API_KEY)
-    throw Error(
-      lang === "en"
-        ? "Set GITHUB_TOKEN and OPENAI_API_KEY"
-        : "请设置 GITHUB_TOKEN 和 OPENAI_API_KEY",
-    );
+  const credentialError = validateCredentials(
+    { lang, evidenceOnly },
+    { GITHUB_TOKEN, OPENAI_API_KEY },
+  );
+  if (credentialError) throw Error(credentialError);
   const root = "https://api.github.com/repos/" + repo;
   const webpage = "https://github.com/" + repo;
   const notes = new Set<string>();
   const evidence: Evidence[] = [];
+  const say = (zh: string, en: string) => localized(lang, zh, en);
   async function get<T>(url: string): Promise<T> {
     const res = await fetch(url, {
       headers: {
@@ -326,23 +602,33 @@ async function main() {
       signal: AbortSignal.timeout(30000),
     });
     if (!res.ok)
-      throw Error("GitHub HTTP " + res.status + "：" + new URL(url).pathname);
+      throw Error("GitHub HTTP " + res.status + ": " + new URL(url).pathname);
     return (await res.json()) as T;
   }
   async function optional<T>(
-    name: string,
+    zhName: string,
+    enName: string,
     task: Promise<T>,
     fallback: T,
   ): Promise<T> {
     try {
       return await task;
     } catch (err) {
-      notes.add(name + "未能读取：" + (err as Error).message);
+      notes.add(
+        say(zhName + "未能读取：", enName + " could not be read: ") +
+          (err as Error).message,
+      );
       return fallback;
     }
   }
   const issue = await get<Issue>(root + "/issues/" + num);
-  if (issue.pull_request) throw Error("输入指向 PR，请提供 Issue 编号");
+  if (issue.pull_request)
+    throw Error(
+      say(
+        "输入指向 PR，请提供 Issue 编号",
+        "The input points to a pull request; provide an issue number",
+      ),
+    );
   const issues: Issue[] = [];
   for (let page = 1; issues.length < 50; page++) {
     const rows = await get<Issue[]>(
@@ -367,6 +653,7 @@ async function main() {
     get<Commit[]>(root + "/commits?per_page=20"),
     optional(
       "Issue 时间线",
+      "issue timeline",
       get<Timeline[]>(root + "/issues/" + num + "/timeline?per_page=100"),
       [],
     ),
@@ -379,7 +666,14 @@ async function main() {
   const addPullRef = (id: string, source: string) => {
     if (!/^[1-9]\d*$/.test(id) || pullRefs.has(id)) return;
     if (pullRefs.size >= MAX_PULL_LOOKUPS) {
-      notes.add("关联 PR 最多读取 " + MAX_PULL_LOOKUPS + " 个，其余已忽略");
+      notes.add(
+        say(
+          "关联 PR 最多读取 " + MAX_PULL_LOOKUPS + " 个，其余已忽略",
+          "Only " +
+            MAX_PULL_LOOKUPS +
+            " linked pull requests were read; the rest were ignored",
+        ),
+      );
       return;
     }
     pullRefs.set(id, source);
@@ -394,13 +688,22 @@ async function main() {
   );
   for (const c of commits) {
     const linked = ref.test(c.commit.message);
-    if (linked) shas.set(c.sha, "提交消息引用本 Issue");
+    if (linked)
+      shas.set(
+        c.sha,
+        say(
+          "提交消息引用本 Issue",
+          "commit message explicitly references this issue",
+        ),
+      );
     evidence.push({
       kind: "commit",
       label: c.sha.slice(0, 10),
       url: webpage + "/commit/" + c.sha,
       excerpt:
-        (linked ? "明确引用：" : "仅为近期候选：") +
+        (linked
+          ? say("明确引用：", "Explicit reference: ")
+          : say("仅为近期候选：", "Recent candidate only: ")) +
         c.commit.message.slice(0, 400),
     });
   }
@@ -411,13 +714,19 @@ async function main() {
       /^[a-f0-9]{40}$/.test(sha) &&
       e.commit_url?.toLowerCase() === (root + "/commits/" + sha).toLowerCase()
     ) {
-      shas.set(sha, "Issue 时间线引用");
+      shas.set(
+        sha,
+        say("Issue 时间线引用", "issue timeline reference"),
+      );
       if (!commits.some((c) => c.sha === sha))
         evidence.push({
           kind: "commit",
           label: sha.slice(0, 10),
           url: webpage + "/commit/" + sha,
-          excerpt: "Issue 时间线引用",
+          excerpt: say(
+            "Issue 时间线引用",
+            "Issue timeline reference",
+          ),
         });
     }
     const pr = e.source?.issue;
@@ -428,25 +737,44 @@ async function main() {
       /^[1-9]\d*$/.test(id) &&
       pr.url.toLowerCase() === (root + "/issues/" + id).toLowerCase()
     )
-      addPullRef(id, "时间线交叉引用");
+      addPullRef(
+        id,
+        say("时间线交叉引用", "timeline cross-reference"),
+      );
     if (e.event === "commented" && e.body)
       for (const referenced of sameRepoPullIds(e.body, repo))
-        addPullRef(referenced, "时间线评论中的 PR 链接");
+        addPullRef(
+          referenced,
+          say(
+            "时间线评论中的 PR 链接",
+            "pull request link in a timeline comment",
+          ),
+        );
   }
   for (const referenced of sameRepoPullIds(
     issue.title + "\n" + (issue.body ?? ""),
     repo,
   ))
-    addPullRef(referenced, "Issue 文本中的 PR 链接");
+    addPullRef(
+      referenced,
+      say("Issue 文本中的 PR 链接", "pull request link in the issue text"),
+    );
   for (const [id, source] of pullRefs) {
     const detail = await optional(
       "关联 PR #" + id,
+      "linked pull request #" + id,
       // Never fetch the URL from untrusted issue text; derive it from the trusted API root.
       get<PullDetail>(root + "/pulls/" + id),
       null,
     );
     if (detail)
-      shas.set(detail.head.sha, source + " PR #" + id + " 的 HEAD");
+      shas.set(
+        detail.head.sha,
+        say(
+          source + " PR #" + id + " 的 HEAD",
+          source + " · pull request #" + id + " head",
+        ),
+      );
     // Open PRs can have synthetic merge SHAs. Only cite a recorded, completed merge.
     if (detail?.merged && detail.merge_commit_sha) {
       observedMerges.push(evidence.length);
@@ -455,12 +783,20 @@ async function main() {
         label: detail.merge_commit_sha.slice(0, 10),
         url: webpage + "/commit/" + detail.merge_commit_sha,
         excerpt:
-          source +
-          "的已合并 PR #" +
-          id +
-          "：" +
-          detail.title +
-          "（关联不等于已修复）",
+          say(
+            source +
+              "的已合并 PR #" +
+              id +
+              "：" +
+              detail.title +
+              "（关联不等于已修复）",
+            source +
+              " · merged pull request #" +
+              id +
+              ": " +
+              detail.title +
+              " (a reference does not prove this issue is fixed)",
+          ),
       });
     }
   }
@@ -469,6 +805,7 @@ async function main() {
     const [checks, status] = await Promise.all([
       optional(
         "Checks",
+        "checks",
         get<{
           check_runs: {
             name: string;
@@ -481,6 +818,7 @@ async function main() {
       ),
       optional(
         "Commit Status",
+        "commit status",
         get<{ statuses: { context: string; state: string }[] }>(
           base + "/status?per_page=100",
         ),
@@ -526,13 +864,20 @@ async function main() {
   const head = commits[0]?.sha ?? metadata.default_branch;
   const tree = await optional(
     "文件目录",
+    "repository tree",
     get<{
       tree: { path: string; type: string; size?: number }[];
       truncated: boolean;
     }>(root + "/git/trees/" + encodeURIComponent(head) + "?recursive=1"),
     { tree: [], truncated: false },
   );
-  if (tree.truncated) notes.add("仓库目录被 GitHub 截断");
+  if (tree.truncated)
+    notes.add(
+      say(
+        "仓库目录被 GitHub 截断",
+        "The repository tree was truncated by GitHub",
+      ),
+    );
   const paths = tree.tree.filter(
     (f) =>
       f.type === "blob" &&
@@ -558,6 +903,7 @@ async function main() {
   if (term) {
     const result = await optional(
       "代码搜索",
+      "code search",
       get<{ items: { path: string }[] }>(
         "https://api.github.com/search/code?per_page=5&q=" +
           encodeURIComponent("repo:" + repo + " " + term),
@@ -571,6 +917,7 @@ async function main() {
     const encoded = path.split("/").map(encodeURIComponent).join("/");
     const file = await optional(
       "代码文件",
+      "code file",
       get<{ content: string }>(
         root + "/contents/" + encoded + "?ref=" + encodeURIComponent(head),
       ),
@@ -591,6 +938,20 @@ async function main() {
         });
         if (++count === 3) break;
       }
+  }
+
+  const bundle = buildEvidenceBundle(
+    repo,
+    issue,
+    timeline,
+    evidence,
+    [...notes],
+  );
+  if (evidenceOnly) {
+    const output = renderEvidenceBundle(bundle, lang, format);
+    if (out) await writeFile(out, output + "\n", "utf8");
+    else console.log(output);
+    return;
   }
 
   const baseUrl = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
@@ -669,15 +1030,15 @@ async function main() {
     );
   }
   const report = await requestReport();
-  const markdown = renderReport(
+  const output = renderTriageOutput(
     report,
-    evidence,
-    lang,
+    bundle,
     observedMerges,
-    [...notes],
+    lang,
+    format,
   );
-  if (out) await writeFile(out, markdown + "\n", "utf8");
-  else console.log(markdown);
+  if (out) await writeFile(out, output + "\n", "utf8");
+  else console.log(output);
 }
 const entryUrl =
   process.argv[1] && pathToFileURL(resolve(process.argv[1])).href;

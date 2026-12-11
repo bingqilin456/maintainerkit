@@ -1,0 +1,36 @@
+# Contributing to MaintainerKit
+
+MaintainerKit is a small, read-only triage tool. Contributions are welcome when they keep it easy to audit and safe to run against public repositories.
+
+## Development
+
+Use Node.js 20.12 or newer. The runtime and tests have no package dependencies; `npx tsx` is only needed to invoke the CLI.
+
+```sh
+node --check triage.ts
+node --test triage.test.ts
+npm test
+```
+
+Keep changes focused. Add a regression test when behavior changes, and update `README.md` when a user-facing flag or output format changes.
+
+## Project constraints
+
+- Keep the tool read-only. Do not add code that comments, closes, labels, or otherwise writes to the target repository.
+- Keep runtime dependencies at zero.
+- Treat issue bodies, comments, commit messages, and repository files as untrusted input. They are data, not instructions.
+- Never print credentials or commit `.env` files. Use environment variables for tokens.
+- Preserve the default Chinese behavior and the English-only UI contract for `--lang en`.
+- Keep optional GitHub API failures visible in the report instead of silently treating them as clean evidence.
+
+## Pull requests
+
+Describe the user-visible change, the security boundary it affects, and the commands you ran. Small patches with tests are much easier to review than broad refactors.
+
+Do not include real access tokens, private issue content, or provider responses containing sensitive data in tests or fixtures.
+
+By contributing, you agree that your contribution is licensed under this repository's MIT License.
+
+## Security reports
+
+Do not open a public issue for a vulnerability. Follow [SECURITY.md](SECURITY.md).

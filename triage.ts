@@ -118,6 +118,8 @@ const MAX_REFERENCE_TEXT = 100_000;
 const MAX_PATCH_EXCERPT = 1_200;
 const issueCodeFilePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|c(?:pp)?|h|rb|vue|svelte|sh|ya?ml)$/i;
+const issueExplicitTextFilePattern =
+  /\.(?:css|scss|sass|less|md|mdx)$/i;
 function readPackageVersion() {
   for (const relativePath of ["./package.json", "../package.json"]) {
     const packageUrl = new URL(relativePath, import.meta.url);
@@ -820,6 +822,7 @@ function explicitIssueFilePaths(
   const eligible = new Set(eligiblePaths);
   const candidates: string[] = [];
   const seen = new Set<string>();
+  const references: { index: number; path: string }[] = [];
   const add = (path: string) => {
     if (!eligible.has(path) || seen.has(path) || candidates.length === max)
       return;
@@ -829,12 +832,30 @@ function explicitIssueFilePaths(
   const pathReference =
     /(?<![\w./\\-])([\w@~+.-]+(?:\/[\w@~+.-]+)+)(?::\d+(?:-\d+)?)?(?![\w/\\-]|:(?!\d))/gu;
 
-  for (const match of text
-    .slice(0, MAX_REFERENCE_TEXT)
-    .matchAll(pathReference)) {
+  const referenceText = text.slice(0, MAX_REFERENCE_TEXT);
+  for (const match of referenceText.matchAll(pathReference)) {
     const path = match[1].replace(/\.+$/, "");
-    if (issueCodeFilePattern.test(path)) add(path);
+    if (
+      issueCodeFilePattern.test(path) ||
+      issueExplicitTextFilePattern.test(path)
+    )
+      references.push({ index: match.index ?? 0, path });
   }
+  const unfenced = referenceText.replace(
+    /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm,
+    (fenced) => fenced.replace(/[^\n]/g, " "),
+  );
+  for (const match of unfenced.matchAll(/(?<!`)`([^`\r\n]+)`(?!`)/g)) {
+    const path = match[1];
+    if (
+      issueExplicitTextFilePattern.test(path) &&
+      !/[\\/\s]/u.test(path)
+    )
+      references.push({ index: match.index ?? 0, path });
+  }
+  references
+    .sort((left, right) => left.index - right.index)
+    .forEach((reference) => add(reference.path));
   return candidates;
 }
 
@@ -974,10 +995,15 @@ export function rankIssueCodePaths(
   eligiblePaths: readonly string[],
   terms: readonly string[],
   limit = 5,
+  explicitTextPaths: readonly string[] = [],
 ): string[] {
   const max = Math.max(0, Math.floor(limit));
   if (!max) return [];
-  const candidates = explicitIssueFilePaths(text, eligiblePaths, max);
+  const candidates = explicitIssueFilePaths(
+    text,
+    [...eligiblePaths, ...explicitTextPaths],
+    max,
+  );
   if (candidates.length === max) return candidates;
   const normalizedTerms = terms.map((term) => term.toLowerCase());
   const ranked = eligiblePaths
@@ -1675,13 +1701,18 @@ async function main() {
           "The repository tree was truncated by GitHub",
         ),
       );
-    const paths = tree.tree.filter(
+    const trustedTreePaths = tree.tree.filter(
       (f) =>
         f.type === "blob" &&
         (f.size ?? 0) < 150000 &&
-        issueCodeFilePattern.test(f.path) &&
         !/(^|\/)(node_modules|dist|vendor|build)\//.test(f.path),
     );
+    const paths = trustedTreePaths.filter((f) =>
+      issueCodeFilePattern.test(f.path),
+    );
+    const explicitTextPaths = trustedTreePaths
+      .filter((f) => issueExplicitTextFilePattern.test(f.path))
+      .map((f) => f.path);
     const eligibleIssuePaths = paths.map((file) => file.path);
     const issueText = issue.title + "\n" + body;
     const explicitCandidates = rankIssueCodePaths(
@@ -1689,10 +1720,15 @@ async function main() {
       eligibleIssuePaths,
       terms,
       5,
+      explicitTextPaths,
     );
     const candidates = new Set(explicitCandidates);
     const explicit = new Set(
-      explicitIssueFilePaths(issueText, eligibleIssuePaths, 5),
+      explicitIssueFilePaths(
+        issueText,
+        [...eligibleIssuePaths, ...explicitTextPaths],
+        5,
+      ),
     );
     const term = terms.find((t) => /^[a-z][\w.-]+$/.test(t));
     if (term && !githubToken) {
@@ -1729,6 +1765,18 @@ async function main() {
       const lines = Buffer.from(file.content, "base64")
         .toString("utf8")
         .split(/\r?\n/);
+      if (issueExplicitTextFilePattern.test(path)) {
+        evidence.push({
+          kind: "code",
+          label: path,
+          url: webpage + "/blob/" + head + "/" + encoded,
+          excerpt: say(
+            "Issue 文本显式引用了此外部补充文本文件；补充文本文件不执行行匹配，因此仅提供文件级证据。该引用本身不证明问题存在。",
+            "Issue text explicitly cites this complementary text file; line matching is not performed for complementary text files, so only file-level evidence is provided. The reference alone does not prove a finding.",
+          ),
+        });
+        continue;
+      }
       const selectedLines = selectIssueCodeLines(
         issueText,
         lines,

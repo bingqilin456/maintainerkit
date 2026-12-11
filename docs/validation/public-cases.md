@@ -1,8 +1,12 @@
 # Public-case reproducibility matrix
 
-These are author-run checks against public GitHub data on 2026-12-11 with mixed MaintainerKit versions (0.1.0, 0.2.0, and 0.2.1) and Node.js 24.11.1. The version and author-run details in each row apply to that row; an older baseline is not a statement that its version is current. These are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
+These are author-run checks against public GitHub data on 2026-12-11 with mixed MaintainerKit versions (0.1.0, 0.2.0, 0.2.1, and 0.2.2) and Node.js 24.11.1. The version and author-run details in each row apply to that row; an older baseline is not a statement that its version is current. These are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
 
 Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. For public evidence-only runs, `GITHUB_TOKEN` is optional, although anonymous GitHub access is limited to 60 requests per hour and normally shared with everyone behind the same IP. An authenticated, read-only token raises that limit and enables code-search coverage. Full AI reports also require `OPENAI_API_KEY`. Collection limits describe bounded evidence, not a complete scan.
+
+### v0.2.2 baseline author-run pilot
+
+At DebateForge public main SHA [`ebf4aa0566726c1f7cd0d8e4b8f0186bace20482`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), released v0.2.2 in evidence-only mode did not include the explicitly cited [`frontend/src/styles/theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css) for [Issue #42](https://github.com/bingqilin456/DebateForge/issues/42), and did not include the explicitly cited [`README.md`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/README.md) for [Issue #44](https://github.com/bingqilin456/DebateForge/issues/44). Both files were independently verified present at that SHA. This released-baseline omission motivated v0.2.3; no post-fix result is claimed here. These are author-run observations, not independent adoption.
 
 | Public case | Command | Locally observed result | Scope |
 | --- | --- | --- | --- |

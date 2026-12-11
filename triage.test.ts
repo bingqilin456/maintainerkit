@@ -113,14 +113,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.deepEqual(parseCliCommand(["-v"]), { action: "version" });
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.2");
+  assert.equal(TRIAGE_VERSION, "0.2.3");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.2\r?\n$/],
+      ["--version", /^0\.2\.3\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,
@@ -175,6 +175,7 @@ function runMockedEvidenceOnly(
     target?: "issue" | "pr";
     pullRequestFailure?: "detail" | "files" | "commits";
     collectionFixture?: "healthy" | "overflow";
+    explicitTextFixture?: boolean;
   } = {},
 ) {
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
@@ -191,6 +192,7 @@ const rateLimitMode = process.env.MOCK_RATE_LIMIT_MODE || "";
 const target = process.env.MOCK_TARGET || "issue";
 const pullRequestFailure = process.env.MOCK_PULL_REQUEST_FAILURE || "";
 const collectionFixture = process.env.MOCK_COLLECTION_FIXTURE || "";
+const explicitTextFixture = process.env.MOCK_EXPLICIT_TEXT_FIXTURE === "1";
 let rateLimitSent = false;
 const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const response = (status, body, headers = {}) => ({
@@ -219,7 +221,9 @@ globalThis.fetch = async (input, init = {}) => {
       body:
         target === "pr"
           ? "Improves cache lookups."
-          : "The save failure crashes the app",
+          : explicitTextFixture
+            ? "Check \x60frontend/src/styles/theme.css\x60 and \x60README.md\x60 for \x60ThemeBackgroundContract\x60. Standalone README.md and docs/guide.md are not references."
+            : "The save failure crashes the app",
       html_url: "https://github.com/acme/widget/issues/7",
       user: { login: "reporter" },
       labels: [{ name: "bug" }],
@@ -351,6 +355,13 @@ globalThis.fetch = async (input, init = {}) => {
       tree: [
         { path: "src/crash.ts", type: "blob", size: 80 },
         { path: "docs/crash.ts", type: "blob", size: 80 },
+        {
+          path: "frontend/src/styles/theme.css",
+          type: "blob",
+          size: 80,
+        },
+        { path: "README.md", type: "blob", size: 80 },
+        { path: "docs/guide.md", type: "blob", size: 80 },
       ],
       truncated: false,
     });
@@ -365,8 +376,14 @@ globalThis.fetch = async (input, init = {}) => {
         );
       return response(429, {}, { "retry-after": "7" });
     }
+    const content =
+      url.includes("/contents/frontend/src/styles/theme.css")
+        ? ":root {\n  --ThemeBackgroundContract: red;\n  background: var(--ThemeBackgroundContract);\n}"
+        : url.includes("/contents/README.md")
+          ? "# Widget\n\nThemeBackgroundContract notes for the theme."
+          : "export const crash = true;";
     return response(200, {
-      content: Buffer.from("export const crash = true;").toString("base64"),
+      content: Buffer.from(content).toString("base64"),
     });
   }
   return response(404, {});
@@ -389,6 +406,7 @@ process.on("exit", () => {
     MOCK_TARGET: options.target ?? "issue",
     MOCK_PULL_REQUEST_FAILURE: options.pullRequestFailure ?? "",
     MOCK_COLLECTION_FIXTURE: options.collectionFixture ?? "",
+    MOCK_EXPLICIT_TEXT_FIXTURE: options.explicitTextFixture ? "1" : "",
     OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
   };
   if (options.githubToken)
@@ -459,6 +477,38 @@ test("anonymous evidence-only reads public data without auth or OpenAI", () => {
       .map((item: { label: string }) => item.label),
     ["src/crash.ts:1", "docs/crash.ts:1"],
   );
+});
+
+test("explicit text references produce file-only evidence without generic scans", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    explicitTextFixture: true,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    requests.every((request) => !request.url.includes("docs%2Fguide.md")),
+  );
+  const output = JSON.parse(result.stdout);
+  const code = output.evidence.filter(
+    (item: { kind: string }) => item.kind === "code",
+  );
+  assert.deepEqual(
+    code.slice(0, 2).map((item: { label: string }) => item.label),
+    ["frontend/src/styles/theme.css", "README.md"],
+  );
+  assert.match(
+    code[0].url,
+    /\/blob\/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\/frontend\/src\/styles\/theme\.css$/,
+  );
+  assert.match(
+    code[1].url,
+    /\/blob\/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\/README\.md$/,
+  );
+  for (const item of code.slice(0, 2)) {
+    assert.doesNotMatch(item.label, /:\d+$/);
+    assert.doesNotMatch(item.url, /#L\d+$/);
+    assert.match(item.excerpt, /line matching is not performed/i);
+  }
 });
 
 test("authenticated evidence-only keeps GitHub authorization and code search", () => {
@@ -1341,6 +1391,46 @@ test("prioritizes explicit Issue file paths over noisy generic terms", () => {
   assert.deepEqual(
     rankIssueCodePaths(text, [noisy, frontend, backend], ["generic"], 2),
     [backend, frontend],
+  );
+});
+
+test("trusts only explicit complementary text paths from the repository tree", () => {
+  const theme = "frontend/src/styles/theme.css";
+  const readme = "README.md";
+  const missing = "docs/theme.css";
+  const text = [
+    "`README.md` explains the theme contract.",
+    "The override lives in `" + theme + "`.",
+    "Standalone README.md is not a typed file reference.",
+    "Ignore `NOT" + readme + "`, `" + missing + "`, and `" + theme + ".bak`.",
+    "Ignore https://example.test/" + theme,
+  ].join("\n");
+
+  assert.deepEqual(
+    rankIssueCodePaths(
+      text,
+      [],
+      [],
+      5,
+      [readme, theme],
+    ),
+    [readme, theme],
+  );
+  assert.deepEqual(
+    rankIssueCodePaths("Unmentioned theme notes", [], ["theme"], 5, [theme]),
+    [],
+  );
+  assert.deepEqual(
+    rankIssueCodePaths(
+      Array.from({ length: 6 }, (_, index) => "`file-" + index + ".css`").join(
+        " ",
+      ),
+      [],
+      [],
+      5,
+      Array.from({ length: 6 }, (_, index) => "file-" + index + ".css"),
+    ),
+    Array.from({ length: 5 }, (_, index) => "file-" + index + ".css"),
   );
 });
 

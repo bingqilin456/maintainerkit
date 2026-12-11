@@ -43,6 +43,71 @@ test("CLI parsing keeps the positional argument backward compatible", () => {
   });
 });
 
+test("CLI parsing accepts full GitHub Issue and pull request URLs", () => {
+  const targets = [
+    [
+      "https://github.com/octocat/Hello-World/issues/7",
+      "octocat/Hello-World",
+      "7",
+    ],
+    [
+      "https://github.com/octocat/Hello-World/issues/7/?sort=created#issuecomment-123",
+      "octocat/Hello-World",
+      "7",
+    ],
+    [
+      "https://github.com/octocat/Hello-World/pull/8",
+      "octocat/Hello-World",
+      "8",
+    ],
+    [
+      "https://github.com/octocat/Hello-World/pull/8/files/",
+      "octocat/Hello-World",
+      "8",
+    ],
+    [
+      "https://github.com/octocat/Hello-World/pull/8/commits?per_page=10",
+      "octocat/Hello-World",
+      "8",
+    ],
+    [
+      "https://github.com/octocat/Hello-World/pull/8/checks#check-run-123",
+      "octocat/Hello-World",
+      "8",
+    ],
+  ] as const;
+
+  for (const [input, repo, issue] of targets)
+    assert.deepEqual(parseCliArgs([input]), {
+      repo,
+      issue,
+      lang: "zh",
+      format: "md",
+      evidenceOnly: false,
+    });
+});
+
+test("CLI parsing rejects unsafe or unsupported GitHub URLs", () => {
+  const invalid = [
+    "http://github.com/octocat/Hello-World/issues/7",
+    "https://example.com/octocat/Hello-World/issues/7",
+    "https://user:password@github.com/octocat/Hello-World/issues/7",
+    "https://github.com/octocat/Hello-World/issues/new",
+    "https://github.com/octocat/Hello-World/issues/0",
+    "https://github.com/octocat/Hello-World/pull/8/unknown",
+    "https://github.com/../octocat/Hello-World/issues/7",
+    "https://github.com/octocat/../octocat/Hello-World/issues/7",
+    "https://github.com/%2e%2e/octocat/Hello-World/issues/7",
+    "owner/..#7",
+  ];
+
+  for (const input of invalid)
+    assert.throws(() => parseCliArgs([input]), {
+      name: "Error",
+      message: /GitHub Issue\/PR URL/,
+    });
+});
+
 test("CLI parsing accepts language, format, evidence, and output flags in any order", () => {
   assert.deepEqual(
     parseCliArgs([
@@ -112,15 +177,16 @@ test("help and version parse before triage arguments and exit without credential
   assert.deepEqual(parseCliCommand(["--version"]), { action: "version" });
   assert.deepEqual(parseCliCommand(["-v"]), { action: "version" });
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
+  assert.match(HELP_TEXT, /GitHub Issue\/PR URL/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.3");
+  assert.equal(TRIAGE_VERSION, "0.2.4");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.3\r?\n$/],
+      ["--version", /^0\.2\.4\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,

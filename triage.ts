@@ -131,9 +131,12 @@ function readPackageVersion() {
 }
 export const TRIAGE_VERSION = readPackageVersion();
 export const HELP_TEXT =
-  "Usage: npx tsx triage.ts 'owner/repo#123' [options]\n" +
-  "       maintainerkit 'owner/repo#123' [options]\n\n" +
+  "Usage: npx tsx triage.ts '<owner/repo#123 | GitHub Issue/PR URL>' [options]\n" +
+  "       maintainerkit '<owner/repo#123 | GitHub Issue/PR URL>' [options]\n\n" +
   "Triage a GitHub issue or pull request in read-only mode.\n\n" +
+  "The target may be owner/repo#123 or a full GitHub Issue/PR URL, such as\n" +
+  "https://github.com/owner/repo/issues/123 or\n" +
+  "https://github.com/owner/repo/pull/123.\n\n" +
   "Options:\n" +
   "  --lang zh|en       Output language (default: zh)\n" +
   "  --format md|json   Output format (default: md)\n" +
@@ -169,6 +172,67 @@ const reportSchema = object({
   next: str,
   reply: str,
 });
+
+type ParsedTarget = Pick<CliOptions, "repo" | "issue">;
+
+function isRepositoryPart(value: string): boolean {
+  return /^[\w.-]+$/.test(value) && value !== "." && value !== "..";
+}
+
+function parsedTarget(
+  owner: string,
+  name: string,
+  issue: string,
+): ParsedTarget | undefined {
+  if (!isRepositoryPart(owner) || !isRepositoryPart(name)) return undefined;
+  return { repo: owner + "/" + name, issue };
+}
+
+function parseCliTarget(value: string): ParsedTarget | undefined {
+  const shorthand = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(value);
+  if (shorthand)
+    return parsedTarget(shorthand[1], shorthand[2], shorthand[3]);
+
+  if (!/^https:\/\//i.test(value) || value.includes("\\"))
+    return undefined;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const rawPath =
+    value.replace(/^https:\/\/[^/]*/i, "").split(/[?#]/, 1)[0] ?? "";
+  let hasDotPathSegment = false;
+  try {
+    hasDotPathSegment = rawPath.split("/").some((segment) => {
+      const decoded = decodeURIComponent(segment);
+      return decoded === "." || decoded === "..";
+    });
+  } catch {
+    return undefined;
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "github.com" ||
+    url.username ||
+    url.password ||
+    hasDotPathSegment
+  )
+    return undefined;
+
+  const issue = /^\/([^/]+)\/([^/]+)\/issues\/([1-9]\d*)\/?$/.exec(
+    url.pathname,
+  );
+  if (issue) return parsedTarget(issue[1], issue[2], issue[3]);
+
+  const pull = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)(?:\/(?:files|commits|checks))?\/?$/.exec(
+    url.pathname,
+  );
+  if (pull) return parsedTarget(pull[1], pull[2], pull[3]);
+  return undefined;
+}
 
 export function parseCliCommand(args: string[]): CliCommand {
   if (args.includes("--help") || args.includes("-h"))
@@ -257,22 +321,18 @@ export function parseCliArgs(args: string[]): CliOptions {
 
   if (positionals.length !== 1)
     throw cliError(
-      "用法：npx tsx triage.ts 'owner/repo#123'",
-      "Usage: npx tsx triage.ts 'owner/repo#123'",
+      "用法：npx tsx triage.ts 'owner/repo#123' 或完整 GitHub Issue/PR URL",
+      "Usage: npx tsx triage.ts 'owner/repo#123' or a full GitHub Issue/PR URL",
     );
-  const match = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(positionals[0]);
-  if (
-    !match ||
-    match[1].split("/").some((segment) => /^\.{1,2}$/.test(segment))
-  )
+  const target = parseCliTarget(positionals[0]);
+  if (!target)
     throw cliError(
-      "用法：npx tsx triage.ts 'owner/repo#123'",
-      "Usage: npx tsx triage.ts 'owner/repo#123'",
+      "用法：npx tsx triage.ts 'owner/repo#123' 或完整 GitHub Issue/PR URL",
+      "Usage: npx tsx triage.ts 'owner/repo#123' or a full GitHub Issue/PR URL",
     );
 
   return {
-    repo: match[1],
-    issue: match[2],
+    ...target,
     lang,
     format,
     evidenceOnly,

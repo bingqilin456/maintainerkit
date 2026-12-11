@@ -4,15 +4,15 @@ Turn one GitHub issue or pull request into a **read-only triage brief** in Chine
 
 ## First run
 
-MaintainerKit 0.2.3 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
+MaintainerKit 0.2.4 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.3/maintainerkit-0.2.3.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.4/maintainerkit-0.2.4.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. v0.2.3 keeps the existing collection caps: each run is a bounded sample, not a complete repository scan. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
+It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. v0.2.4 keeps the existing collection caps: each run is a bounded sample, not a complete repository scan. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
 
-The v0.2.3 evidence collector can retain an explicitly cited stylesheet or Markdown file that exists within the permitted repository tree as commit-pinned file evidence, even when it cannot verify a line match. This is a bounded explicit-file behavior, not generic code search, and retaining the file does not by itself prove that its contents are relevant.
+The v0.2.4 evidence collector keeps the v0.2.3 explicit-file behavior: it can retain an explicitly cited stylesheet or Markdown file that exists within the permitted repository tree as commit-pinned file evidence, even when it cannot verify a line match. This is a bounded explicit-file behavior, not generic code search, and retaining the file does not by itself prove that its contents are relevant.
 
 If the live command is blocked, open the [credential-free PR #295 evidence excerpt](docs/validation/public-cases.md#credential-free-pr-295-evidence-excerpt) to inspect one observed result without GitHub or model credentials. To report a reproducible problem or suggest a documentation improvement, use the repo-owned [release feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md).
 
@@ -42,7 +42,7 @@ OPENAI_API_KEY=your_model_api_key
 npx tsx triage.ts 'octocat/Hello-World#7'
 ```
 
-The positional `owner/repo#123` argument is required. MaintainerKit detects issues and pull requests automatically from GitHub. Chinese is the default for backward compatibility. Use `--lang en` for English headings, fallbacks, and model instructions.
+The positional target is required. It can be `owner/repo#123` or a full GitHub Issue/PR URL such as `https://github.com/octocat/Hello-World/issues/7` or `https://github.com/octocat/Hello-World/pull/8`. Pull request URLs may include `/files`, `/commits`, or `/checks`; trailing slashes, query parameters, and fragments are accepted. MaintainerKit detects issues and pull requests automatically from GitHub. Chinese is the default for backward compatibility. Use `--lang en` for English headings, fallbacks, and model instructions.
 
 ```sh
 npx tsx triage.ts 'octocat/Hello-World#7' --lang en
@@ -50,6 +50,8 @@ npx tsx triage.ts 'octocat/Hello-World#7' --format json
 npx tsx triage.ts 'octocat/Hello-World#7' --out report.md
 npx tsx triage.ts 'octocat/Hello-World#7' --lang en --format json --out report.json
 npx tsx triage.ts 'octocat/Hello-World#8'
+npx tsx triage.ts 'https://github.com/octocat/Hello-World/issues/7' --lang en
+npx tsx triage.ts 'https://github.com/octocat/Hello-World/pull/8/files' --evidence-only
 ```
 
 ### Model and output configuration
@@ -75,10 +77,10 @@ npx tsx triage.ts -v
 
 ## Optional persistent install
 
-The first-run command does not install MaintainerKit permanently. Install the public v0.2.3 tarball only if you want an ongoing `maintainerkit` command:
+The first-run command does not install MaintainerKit permanently. Install the public v0.2.4 tarball only if you want an ongoing `maintainerkit` command:
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.3/maintainerkit-0.2.3.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.4/maintainerkit-0.2.4.tgz
 maintainerkit --help
 maintainerkit --version
 ```
@@ -92,6 +94,7 @@ This installs the packaged JavaScript bin from the release asset and does not re
 ```sh
 npx tsx triage.ts 'octocat/Hello-World#7' --evidence-only
 npx tsx triage.ts 'octocat/Hello-World#7' --lang en --evidence-only --format json
+npx tsx triage.ts 'https://github.com/octocat/Hello-World/issues/7' --evidence-only
 ```
 
 The Markdown packet is designed to paste into Codex or ChatGPT for a second opinion. The JSON packet is designed for inspection or tooling. Evidence IDs match the zero-based indexes used in full triage reports. `--format` and `--evidence-only` can appear in any order.

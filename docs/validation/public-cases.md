@@ -28,6 +28,14 @@ For released [MaintainerKit v0.2.3](https://github.com/bingqilin456/maintainerki
 - The author-run test suite passed 38/38 unit tests, and [CI run 48803730186](https://github.com/bingqilin456/maintainerkit/actions/runs/48803730186) passed.
 - The public package `maintainerkit-0.2.3.tgz` had SHA256 `DB463872231BF1D77358344636A5BA51A67DD7FCE8B998BC1F5384FAAD34BD74` and passed `npm exec` acceptance testing on Windows and Linux with Node.js v20.19.5.
 
+### v0.2.4 author-run self-test acceptance
+
+> **Attribution and scope:** On 2026-12-11, the author self-tested against the author's own public repository, [`bingqilin456/DebateForge`](https://github.com/bingqilin456/DebateForge). These are author-run acceptance observations. They are not independent third-party adoption, endorsement, or evidence of external use.
+
+Released [MaintainerKit v0.2.4](https://github.com/bingqilin456/maintainerkit/releases/tag/v0.2.4) corresponds to tag commit [`e00437bcb3b77ec0ff6b2a300532b2f575964bd7`](https://github.com/bingqilin456/maintainerkit/commit/e00437bcb3b77ec0ff6b2a300532b2f575964bd7). The author verified the public package `maintainerkit-0.2.4.tgz`, with SHA256 `1E7068FC7CF0E6C97CDDE960856819B65465D2B49C8E83E1360C99A09D2C33C9`, through `npm exec` acceptance testing on Windows and Linux with Node.js v20.19.5. The author-run test suite passed 40/40 unit tests, and [CI run 48806635018](https://github.com/bingqilin456/maintainerkit/actions/runs/48806635018) passed.
+
+The acceptance run passed the complete GitHub Issue URL with query parameters and an anchor, <https://github.com/bingqilin456/DebateForge/issues/42/?from=cli#issue-top>, using `--evidence-only --format json --lang en`. MaintainerKit correctly resolved it to `bingqilin456/DebateForge` issue `#42`; `collectionLimits` was empty. The explicitly cited [`frontend/src/styles/theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css) was retained as a file-level link pinned to DebateForge commit [`ebf4aa0566726c1f7cd0d8e4b8f0186bace20482`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), with no `#L` line anchor. These remain author-run observations, not independent adoption.
+
 ### Cross-repository replay (v0.2.1)
 
 On 2026-12-11, an author ran authenticated `--evidence-only` checks with Node.js 24.11.1 from released MaintainerKit v0.2.1 at source commit [`1e6e2bf7f85e36581ab81c0d54e6224d35178c6e`](https://github.com/bingqilin456/maintainerkit/commit/1e6e2bf7f85e36581ab81c0d54e6224d35178c6e). For each pull request, the packet's `headSha`, changed-file `filename` set, and `blob_url` values were compared with direct GitHub REST pull detail and the first 50 pull-request files. Related closing references were checked through GitHub pull-request metadata/text; the CI counts below are sampled records from the authenticated packet.

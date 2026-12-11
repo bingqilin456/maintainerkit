@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   HELP_TEXT,
   TRIAGE_VERSION,
@@ -14,6 +20,7 @@ import {
   parseCliArgs,
   parseCliCommand,
   pullFileEvidenceUrl,
+  rankIssueCodePaths,
   renderEvidenceBundle,
   renderReport,
   renderTriageOutput,
@@ -105,14 +112,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.deepEqual(parseCliCommand(["-v"]), { action: "version" });
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.1.0");
+  assert.equal(TRIAGE_VERSION, "0.2.0");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.1\.0\r?\n$/],
+      ["--version", /^0\.2\.0\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,
@@ -134,6 +141,13 @@ test("evidence-only does not require an OpenAI API key", () => {
   assert.equal(
     validateCredentials(
       { lang: "en", evidenceOnly: true },
+      {},
+    ),
+    undefined,
+  );
+  assert.equal(
+    validateCredentials(
+      { lang: "en", evidenceOnly: true },
       { GITHUB_TOKEN: "read-only-github-token" },
     ),
     undefined,
@@ -144,6 +158,243 @@ test("evidence-only does not require an OpenAI API key", () => {
       { GITHUB_TOKEN: "read-only-github-token" },
     ) ?? "",
     /OPENAI_API_KEY/,
+  );
+});
+
+type MockedRequest = {
+  url: string;
+  method: string;
+  authorization: string | null;
+};
+
+function runMockedEvidenceOnly(
+  options: {
+    githubToken?: string;
+    rateLimitMode?: "primary" | "retry-after" | "required";
+  } = {},
+) {
+  const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
+  const directory = mkdtempSync(join(tmpdir(), "maintainerkit-anonymous-"));
+  const preloadPath = join(directory, "mock-fetch.mjs");
+  const requestLogPath = join(directory, "requests.json");
+  writeFileSync(
+    preloadPath,
+    String.raw`
+import { writeFileSync } from "node:fs";
+
+const requests = [];
+const rateLimitMode = process.env.MOCK_RATE_LIMIT_MODE || "";
+let rateLimitSent = false;
+const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const response = (status, body, headers = {}) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: new Headers(headers),
+  json: async () => body,
+});
+
+globalThis.fetch = async (input, init = {}) => {
+  const url = String(input);
+  const headers = new Headers(init.headers);
+  requests.push({
+    url,
+    method: init.method || "GET",
+    authorization: headers.get("authorization"),
+  });
+  if (url.includes("/chat/completions")) return response(500, {});
+  if (url === "https://api.github.com/repos/acme/widget/issues/7") {
+    if (rateLimitMode === "required")
+      return response(429, {}, { "retry-after": "3" });
+    return response(200, {
+      number: 7,
+      title: "Crash when saving",
+      state: "open",
+      body: "The save failure crashes the app",
+      html_url: "https://github.com/acme/widget/issues/7",
+      user: { login: "reporter" },
+      labels: [{ name: "bug" }],
+    });
+  }
+  if (url.includes("/issues/7/timeline")) return response(200, []);
+  if (url.includes("/issues?state=all")) return response(200, []);
+  if (url === "https://api.github.com/repos/acme/widget")
+    return response(200, { default_branch: "main" });
+  if (url.includes("/commits?per_page=20"))
+    return response(200, [
+      { sha, commit: { message: "Recent work on crash handling" } },
+    ]);
+  if (url.includes("/search/code"))
+    return response(200, { items: [{ path: "src/crash.ts" }] });
+  if (url.includes("/git/trees/"))
+    return response(200, {
+      tree: [
+        { path: "src/crash.ts", type: "blob", size: 80 },
+        { path: "docs/crash.ts", type: "blob", size: 80 },
+      ],
+      truncated: false,
+    });
+  if (url.includes("/contents/")) {
+    if (rateLimitMode && !rateLimitSent) {
+      rateLimitSent = true;
+      if (rateLimitMode === "primary")
+        return response(
+          403,
+          {},
+          { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1" },
+        );
+      return response(429, {}, { "retry-after": "7" });
+    }
+    return response(200, {
+      content: Buffer.from("export const crash = true;").toString("base64"),
+    });
+  }
+  return response(404, {});
+};
+
+process.on("exit", () => {
+  writeFileSync(process.env.MOCK_REQUEST_LOG, JSON.stringify(requests));
+});
+`,
+    "utf8",
+  );
+
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH ?? "",
+    SystemRoot: process.env.SystemRoot ?? "",
+    TEMP: directory,
+    TMP: directory,
+    MOCK_REQUEST_LOG: requestLogPath,
+    MOCK_RATE_LIMIT_MODE: options.rateLimitMode ?? "",
+    OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
+  };
+  if (options.githubToken)
+    env.GITHUB_TOKEN = options.githubToken;
+
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        pathToFileURL(preloadPath).href,
+        triagePath,
+        "acme/widget#7",
+        "--evidence-only",
+        "--format",
+        "json",
+        "--lang",
+        "en",
+      ],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        env,
+        timeout: 20_000,
+      },
+    );
+    assert.equal(
+      existsSync(requestLogPath),
+      true,
+      "mock preload did not log requests: " + result.stderr,
+    );
+    const requests = JSON.parse(
+      readFileSync(requestLogPath, "utf8"),
+    ) as MockedRequest[];
+    return { result, requests };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("anonymous evidence-only reads public data without auth or OpenAI", () => {
+  const { result, requests } = runMockedEvidenceOnly();
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(requests.length > 0);
+  assert.ok(
+    requests.every(
+      (request) =>
+        request.method === "GET" && request.authorization === null,
+    ),
+  );
+  assert.ok(
+    requests.every(
+      (request) =>
+        !request.url.includes("/search/code") &&
+        !request.url.includes("/chat/completions"),
+    ),
+  );
+
+  const output = JSON.parse(result.stdout);
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /skipped authenticated GitHub code search.*path only/i,
+  );
+  assert.deepEqual(
+    output.evidence
+      .filter((item: { kind: string }) => item.kind === "code")
+      .map((item: { label: string }) => item.label),
+    ["src/crash.ts:1", "docs/crash.ts:1"],
+  );
+});
+
+test("authenticated evidence-only keeps GitHub authorization and code search", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    githubToken: "read-only-github-token",
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    requests.every(
+      (request) =>
+        request.authorization === "Bearer read-only-github-token",
+    ),
+  );
+  assert.ok(
+    requests.some((request) => request.url.includes("/search/code")),
+  );
+  assert.ok(
+    requests.every(
+      (request) => !request.url.includes("/chat/completions"),
+    ),
+  );
+});
+
+test("explicit GitHub rate limits stop later requests and add one limit note", () => {
+  for (const [mode, status] of [
+    ["primary", /GitHub rate limit reached \(HTTP 403/],
+    ["retry-after", /GitHub rate limit reached \(HTTP 429; Retry-After: 7\)/],
+  ] as const) {
+    const { result, requests } = runMockedEvidenceOnly({
+      githubToken: "read-only-github-token",
+      rateLimitMode: mode,
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      requests.filter((request) => request.url.includes("/contents/")).length,
+      1,
+    );
+    const output = JSON.parse(result.stdout);
+    const rateLimitNotes = output.collectionLimits.filter(
+      (note: string) => /rate limit/i.test(note),
+    );
+    assert.equal(rateLimitNotes.length, 1);
+    assert.match(rateLimitNotes[0], /no automatic retry/i);
+    assert.match(result.stderr, /^$/);
+    assert.ok(status.test(rateLimitNotes[0]), rateLimitNotes[0]);
+  }
+});
+
+test("a required endpoint still fails when GitHub rate limits it", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    rateLimitMode: "required",
+  });
+
+  assert.equal(result.status, 1);
+  assert.equal(requests.length, 1);
+  assert.match(
+    result.stderr,
+    /GitHub rate limit reached \(HTTP 429; Retry-After: 3\)/,
   );
 });
 
@@ -766,5 +1017,32 @@ test("does not create issue evidence from an unverified PR reference", () => {
       url,
       excerpt: "Verified issue\nDetails",
     },
+  );
+});
+
+test("prioritizes explicit Issue file paths over noisy generic terms", () => {
+  const backend = "backend/internal/debate/neon_dojo.go";
+  const frontend = "frontend/src/components/debate/FirstTurnPanel.vue";
+  const noisy = "src/components/generic/CrashPanel.vue";
+  const text = [
+    "Backend path: `" + backend + ":42`",
+    "Frontend path: (" + frontend + ").",
+    "Ignore embedded https://example.test/" + backend,
+    "Ignore longer src/" + backend,
+    "Ignore Windows C:\\src\\" + backend.replaceAll("/", "\\"),
+    "Ignore missing src/not-present.ts",
+  ].join("\n");
+
+  assert.deepEqual(
+    rankIssueCodePaths(text, [noisy, frontend, backend], [
+      "src",
+      "components",
+      "generic",
+    ]),
+    [backend, frontend, noisy],
+  );
+  assert.deepEqual(
+    rankIssueCodePaths(text, [noisy, frontend, backend], ["generic"], 2),
+    [backend, frontend],
   );
 });

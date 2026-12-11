@@ -2,7 +2,7 @@
 
 These are author-run checks against public GitHub data with MaintainerKit 0.1.0 and Node.js 24.11.1 on 2026-12-11. They are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
 
-Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. Supply credentials through the environment. Evidence-only runs need `GITHUB_TOKEN`; full runs also need `OPENAI_API_KEY`.
+Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. For MaintainerKit 0.2.0, `GITHUB_TOKEN` is optional for public evidence-only runs, although anonymous GitHub access is limited to 60 requests per hour and normally shared with everyone behind the same IP. Without a token, authenticated code search is unavailable. Full AI reports require both `GITHUB_TOKEN` and `OPENAI_API_KEY`.
 
 | Public case | Command | Locally observed result | Scope |
 | --- | --- | --- | --- |
@@ -12,9 +12,15 @@ Run the commands from the repository root. The single-quoted arguments work in b
 | [CLI PR #15306](https://github.com/cli/cli/pull/15306) | `npx tsx triage.ts 'cli/cli#15306' --lang en --evidence-only --format json` | The PR had 2 changed files, 1 commit, and 12 CI records on head `b9fc8ef0dca723e85a82dcf652ddb9b170b15d27`; `collectionLimits` was empty. One local sample took 7.1 seconds. | Exercises collection on a larger public project. The timing is one sample, not a benchmark, and the CI records do not establish correctness. |
 | [changesets PR #2411](https://github.com/changesets/changesets/pull/2411) | `npx tsx triage.ts 'changesets/changesets#2411' --lang en --evidence-only --format json` | For the removed `eslint.config.js`, the evidence-only output used the exact pinned blob URL <https://github.com/changesets/changesets/blob/e7b07117723c9c24568a48a35638aa582958315e/eslint.config.js>. | Exercises only the removed-file URL regression: the link is a verified earlier-version blob, not a head-relative URL. It is not a review of the pull request or a claim about the change's correctness. |
 
-## Manual check for a new tester
+### Credential-free PR #295 evidence excerpt
 
-1. Use MaintainerKit from <https://github.com/bingqilin456/maintainerkit>, preferably with Node.js 24.11.1. Configure a read-only GitHub token, and a model key only for the full-triage row, through environment variables without printing or committing either secret.
+> **Attribution and scope:** This is a concise excerpt of the author-run MaintainerKit 0.1.0 observation recorded in the [PR #295](https://github.com/amannn/action-semantic-pull-request/pull/295) row above. It is not upstream endorsement, independent verification, independent adoption, or official approval. It is kept in this document so readers can inspect one observed result when credentials are unavailable or a live run is rate-limited.
+
+**Observed excerpt:** `formatVersion` was `1`; `targetType` was `pr`; the PR had 2 changed files, including [src/parseConfig.js](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js), 1 commit, and 1 linked [Issue #294](https://github.com/amannn/action-semantic-pull-request/issues/294); there were no CI records; and `collectionLimits` was empty. The zero CI count is an observed data condition, not evidence that the upstream pull request was untested or incorrect.
+
+## Manual reproduction check
+
+1. Use MaintainerKit 0.2.0 from <https://github.com/bingqilin456/maintainerkit/releases/tag/v0.2.0>. Public evidence-only runs can use GitHub anonymously; add a read-only `GITHUB_TOKEN` if the shared limit blocks them or if code-search coverage is needed. Add `OPENAI_API_KEY` only for the full-triage row. Never print or commit either secret.
 2. Run the evidence-only commands first. In each JSON packet, check `formatVersion`, `targetType`, the case-specific counts, `collectionLimits`, the linked Issue, and the PR head SHA against the public links above.
 3. Run the full-triage command and inspect `report.category`, the reference to #294, `report.ci`, and the presence of `report.reply`. Do not write generated reports into the repository.
-4. Record the MaintainerKit revision, Node.js version, command, and non-secret output if a result differs. Testers may send feedback through the [upstream MaintainerKit issue tracker](https://github.com/bingqilin456/maintainerkit/issues); do not do so automatically.
+4. Record the MaintainerKit version, Node.js version, command, and non-secret output if a result differs. To report a reproducible problem or suggest a documentation improvement, use the repo-owned [release feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md); do not do so automatically.

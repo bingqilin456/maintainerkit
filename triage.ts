@@ -115,6 +115,8 @@ const MAX_PULL_LOOKUPS = 20;
 const MAX_ISSUE_LOOKUPS = 20;
 const MAX_REFERENCE_TEXT = 100_000;
 const MAX_PATCH_EXCERPT = 1_200;
+const issueCodeFilePattern =
+  /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|c(?:pp)?|h|rb|vue|svelte|sh|ya?ml)$/i;
 function readPackageVersion() {
   for (const relativePath of ["./package.json", "../package.json"]) {
     const packageUrl = new URL(relativePath, import.meta.url);
@@ -299,7 +301,7 @@ export function validateCredentials(
   options: Pick<CliOptions, "lang" | "evidenceOnly">,
   env: { GITHUB_TOKEN?: string; OPENAI_API_KEY?: string },
 ): string | undefined {
-  if (!env.GITHUB_TOKEN?.trim())
+  if (!options.evidenceOnly && !env.GITHUB_TOKEN?.trim())
     return localized(
       options.lang,
       "请设置 GITHUB_TOKEN",
@@ -806,6 +808,67 @@ export function verifiedIssueEvidence(
   };
 }
 
+function explicitIssueFilePaths(
+  text: string,
+  eligiblePaths: readonly string[],
+  limit = 5,
+): string[] {
+  const max = Math.max(0, Math.floor(limit));
+  if (!max) return [];
+
+  const eligible = new Set(eligiblePaths);
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const add = (path: string) => {
+    if (!eligible.has(path) || seen.has(path) || candidates.length === max)
+      return;
+    seen.add(path);
+    candidates.push(path);
+  };
+  const pathReference =
+    /(?<![\w./\\-])([\w@~+.-]+(?:\/[\w@~+.-]+)+)(?::\d+(?:-\d+)?)?(?![\w/\\-]|:(?!\d))/gu;
+
+  for (const match of text
+    .slice(0, MAX_REFERENCE_TEXT)
+    .matchAll(pathReference)) {
+    const path = match[1].replace(/\.+$/, "");
+    if (issueCodeFilePattern.test(path)) add(path);
+  }
+  return candidates;
+}
+
+export function rankIssueCodePaths(
+  text: string,
+  eligiblePaths: readonly string[],
+  terms: readonly string[],
+  limit = 5,
+): string[] {
+  const max = Math.max(0, Math.floor(limit));
+  if (!max) return [];
+  const candidates = explicitIssueFilePaths(text, eligiblePaths, max);
+  if (candidates.length === max) return candidates;
+  const normalizedTerms = terms.map((term) => term.toLowerCase());
+  const ranked = eligiblePaths
+    .map((path) => {
+      const lowerPath = path.toLowerCase();
+      return {
+        path,
+        score: normalizedTerms.filter((term) => lowerPath.includes(term))
+          .length,
+      };
+    })
+    .filter((file) => file.score)
+    .sort((a, b) => b.score - a.score);
+  const seen = new Set(candidates);
+  for (const file of ranked) {
+    if (candidates.length === max) break;
+    if (seen.has(file.path)) continue;
+    seen.add(file.path);
+    candidates.push(file.path);
+  }
+  return candidates;
+}
+
 export function renderReport(
   report: Report,
   evidence: Evidence[],
@@ -998,20 +1061,42 @@ async function main() {
     { GITHUB_TOKEN, OPENAI_API_KEY },
   );
   if (credentialError) throw Error(credentialError);
+  const githubToken = GITHUB_TOKEN?.trim() || undefined;
   const root = "https://api.github.com/repos/" + repo;
   const webpage = "https://github.com/" + repo;
   const notes = new Set<string>();
   const evidence: Evidence[] = [];
   const observedMerges: number[] = [];
   const say = (zh: string, en: string) => localized(lang, zh, en);
+  let githubRateLimitError: Error | undefined;
   async function get<T>(url: string): Promise<T> {
+    if (githubRateLimitError) throw githubRateLimitError;
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github+json",
+    };
+    if (githubToken) headers.Authorization = "Bearer " + githubToken;
     const res = await fetch(url, {
-      headers: {
-        Authorization: "Bearer " + GITHUB_TOKEN,
-        Accept: "application/vnd.github+json",
-      },
+      headers,
       signal: AbortSignal.timeout(30000),
     });
+    const retryAfter = res.headers.get("retry-after");
+    if (
+      res.status === 429 ||
+      (res.status === 403 &&
+        (res.headers.get("x-ratelimit-remaining") === "0" ||
+          retryAfter !== null))
+    ) {
+      const retry =
+        retryAfter === null ? "" : "; Retry-After: " + retryAfter;
+      githubRateLimitError = Error(
+        "GitHub rate limit reached (HTTP " +
+          res.status +
+          retry +
+          "): " +
+          new URL(url).pathname,
+      );
+      throw githubRateLimitError;
+    }
     if (!res.ok)
       throw Error("GitHub HTTP " + res.status + ": " + new URL(url).pathname);
     return (await res.json()) as T;
@@ -1025,10 +1110,20 @@ async function main() {
     try {
       return await task;
     } catch (err) {
-      notes.add(
-        say(zhName + "未能读取：", enName + " could not be read: ") +
-          (err as Error).message,
-      );
+      if (err === githubRateLimitError)
+        notes.add(
+          say(
+            "GitHub API 已触发速率限制，本次运行的后续 GitHub 请求已停止；未自动重试。（",
+            "GitHub API rate limit was reached; further GitHub requests were stopped for this run. No automatic retry was attempted. (",
+          ) +
+            (err as Error).message +
+            ")",
+        );
+      else
+        notes.add(
+          say(zhName + "未能读取：", enName + " could not be read: ") +
+            (err as Error).message,
+        );
       return fallback;
     }
   }
@@ -1364,25 +1459,29 @@ async function main() {
       (f) =>
         f.type === "blob" &&
         (f.size ?? 0) < 150000 &&
-        /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|c(?:pp)?|h|rb|vue|svelte|sh|ya?ml)$/i.test(
-          f.path,
-        ) &&
+        issueCodeFilePattern.test(f.path) &&
         !/(^|\/)(node_modules|dist|vendor|build)\//.test(f.path),
     );
-    const ranked = paths
-      .map((f) => ({
-        path: f.path,
-        score: terms.filter((t) => f.path.toLowerCase().includes(t)).length,
-      }))
-      .sort((a, b) => b.score - a.score);
-    const candidates = new Set(
-      ranked
-        .filter((f) => f.score)
-        .slice(0, 5)
-        .map((f) => f.path),
+    const eligibleIssuePaths = paths.map((file) => file.path);
+    const explicitCandidates = rankIssueCodePaths(
+      issue.title + "\n" + body,
+      eligibleIssuePaths,
+      terms,
+      5,
+    );
+    const candidates = new Set(explicitCandidates);
+    const explicit = new Set(
+      explicitIssueFilePaths(issue.title + "\n" + body, eligibleIssuePaths, 5),
     );
     const term = terms.find((t) => /^[a-z][\w.-]+$/.test(t));
-    if (term) {
+    if (term && !githubToken) {
+      notes.add(
+        say(
+          "匿名证据收集已跳过需要身份验证的 GitHub 代码搜索；代码候选仅按文件路径匹配。",
+          "Anonymous evidence collection skipped authenticated GitHub code search; code candidates were matched by file path only.",
+        ),
+      );
+    } else if (term) {
       const result = await optional(
         "代码搜索",
         "code search",
@@ -1405,7 +1504,7 @@ async function main() {
         ),
         null,
       );
-      if (!file?.content) continue;
+      if (!file || typeof file.content !== "string") continue;
       const lines = Buffer.from(file.content, "base64")
         .toString("utf8")
         .split(/\r?\n/);
@@ -1420,6 +1519,16 @@ async function main() {
           });
           if (++count === 3) break;
         }
+      if (count === 0 && explicit.has(path))
+        evidence.push({
+          kind: "code",
+          label: path,
+          url: webpage + "/blob/" + head + "/" + encoded,
+          excerpt: say(
+            "Issue 文本显式引用了此路径；文件已读取，但当前关键词扫描未找到匹配行。该引用本身不证明问题存在。",
+            "Issue text explicitly cites this path; the file was read, but the current keyword scan found no matching line. The reference alone does not prove a finding.",
+          ),
+        });
     }
   }
 

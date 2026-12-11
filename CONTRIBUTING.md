@@ -4,7 +4,7 @@ MaintainerKit is a small, read-only triage tool. Contributions are welcome when 
 
 ## Development
 
-Use Node.js 20.12 or newer. The runtime and tests have no package dependencies; `npx tsx` is only needed to invoke the CLI.
+Use Node.js 24 to develop and test the TypeScript source. The source tests rely on Node 24's built-in TypeScript support; the packaged JavaScript runtime separately declares Node.js 20.12+ as its floor. Neither the source nor the package has runtime dependencies, and `npx tsx` is only needed to invoke the TypeScript CLI from a checkout.
 
 ```sh
 node --check triage.ts

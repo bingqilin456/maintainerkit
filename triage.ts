@@ -1,15 +1,19 @@
 // npx tsx triage.ts 'owner/repo#123'  (Node 20.12+)
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 // Reads GitHub only. Selected issue text and code snippets are sent to OpenAI.
 type Issue = {
   number: number;
   title: string;
+  state: string;
   body: string | null;
   pull_request?: unknown;
 };
 type Commit = { sha: string; commit: { message: string } };
 type Timeline = {
   event: string;
+  body?: string;
   commit_url?: string;
   source?: { issue?: { url: string; pull_request?: unknown } };
 };
@@ -19,6 +23,61 @@ type Evidence = {
   url: string;
   excerpt: string;
 };
+type PullDetail = {
+  head: { sha: string };
+  title: string;
+  merged: boolean;
+  merge_commit_sha: string | null;
+};
+
+const MAX_PULL_LOOKUPS = 20;
+const MAX_REFERENCE_TEXT = 100_000;
+const githubPullUrl =
+  /(?<![\w])https:\/\/github\.com\/[^\s<>"'`]+/gi;
+
+export function sameRepoPullIds(
+  text: string,
+  repo: string,
+  limit = MAX_PULL_LOOKUPS,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const max = Math.max(0, Math.floor(limit));
+  if (!max) return ids;
+  const [expectedOwner, expectedName] = repo.split("/");
+  for (const match of text.slice(0, MAX_REFERENCE_TEXT).matchAll(githubPullUrl)) {
+    let url: URL;
+    try {
+      url = new URL(match[0].replace(/[)\].,;:!?*_~]+$/, ""));
+    } catch {
+      continue;
+    }
+    const parts = url.pathname.split("/");
+    const owner = parts[1];
+    const name = parts[2];
+    const id = parts[4];
+    if (
+      url.origin !== "https://github.com" ||
+      url.username ||
+      url.password ||
+      parts.length !== 5 ||
+      !owner ||
+      !name ||
+      !id ||
+      parts[3].toLowerCase() !== "pull" ||
+      owner.toLowerCase() !== expectedOwner.toLowerCase() ||
+      name.toLowerCase() !== expectedName.toLowerCase() ||
+      !/^[1-9]\d*$/.test(id)
+    )
+      continue;
+    if (!seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+      if (ids.length === max) break;
+    }
+  }
+  return ids;
+}
 
 async function main() {
   const match = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(process.argv[2] ?? "");
@@ -94,6 +153,16 @@ async function main() {
   ]);
   // Only explicit references establish a CI association; latest default-branch CI is not issue CI.
   const shas = new Map<string, string>();
+  const pullRefs = new Map<string, string>();
+  const observedMerges: number[] = [];
+  const addPullRef = (id: string, source: string) => {
+    if (!/^[1-9]\d*$/.test(id) || pullRefs.has(id)) return;
+    if (pullRefs.size >= MAX_PULL_LOOKUPS) {
+      notes.add("关联 PR 最多读取 " + MAX_PULL_LOOKUPS + " 个，其余已忽略");
+      return;
+    }
+    pullRefs.set(id, source);
+  };
   const ref = new RegExp(
     "(?:^|[\\s(])(?:" +
       repo.replace(/[.*+?^${}()|[\]\\\\]/g, "\\$&") +
@@ -135,15 +204,43 @@ async function main() {
     if (
       pr?.pull_request &&
       id &&
-      /^\d+$/.test(id) &&
+      /^[1-9]\d*$/.test(id) &&
       pr.url.toLowerCase() === (root + "/issues/" + id).toLowerCase()
-    ) {
-      const detail = await optional(
-        "关联 PR #" + id,
-        get<{ head: { sha: string } }>(root + "/pulls/" + id),
-        null,
-      );
-      if (detail) shas.set(detail.head.sha, "关联 PR #" + id + " 的 HEAD");
+    )
+      addPullRef(id, "时间线交叉引用");
+    if (e.event === "commented" && e.body)
+      for (const referenced of sameRepoPullIds(e.body, repo))
+        addPullRef(referenced, "时间线评论中的 PR 链接");
+  }
+  for (const referenced of sameRepoPullIds(
+    issue.title + "\n" + (issue.body ?? ""),
+    repo,
+  ))
+    addPullRef(referenced, "Issue 文本中的 PR 链接");
+  for (const [id, source] of pullRefs) {
+    const detail = await optional(
+      "关联 PR #" + id,
+      // Never fetch the URL from untrusted issue text; derive it from the trusted API root.
+      get<PullDetail>(root + "/pulls/" + id),
+      null,
+    );
+    if (detail)
+      shas.set(detail.head.sha, source + " PR #" + id + " 的 HEAD");
+    // Open PRs can have synthetic merge SHAs. Only cite a recorded, completed merge.
+    if (detail?.merged && detail.merge_commit_sha) {
+      observedMerges.push(evidence.length);
+      evidence.push({
+        kind: "commit",
+        label: detail.merge_commit_sha.slice(0, 10),
+        url: webpage + "/commit/" + detail.merge_commit_sha,
+        excerpt:
+          source +
+          "的已合并 PR #" +
+          id +
+          "：" +
+          detail.title +
+          "（关联不等于已修复）",
+      });
     }
   }
   for (const [sha, reason] of [...shas].slice(0, 5)) {
@@ -321,7 +418,11 @@ async function main() {
           {
             role: "user",
             content: JSON.stringify({
-              issue: { title: issue.title, body: body.slice(0, 8000) },
+              issue: {
+                title: issue.title, state: issue.state, body: body.slice(0, 8000),
+                discussion: timeline.filter(e => e.event === "commented" && e.body)
+                  .slice(-8).map(e => e.body!.slice(0, 700)),
+              },
               evidence: evidence.map(({ kind, label, excerpt }, id) => ({
                 id,
                 kind,
@@ -382,9 +483,14 @@ async function main() {
     ["commit", "Commit"],
     ["ci", "CI"],
   ] as const) {
+    // Preserve observed timeline relationships even if the model selects no commits.
+    // Their excerpts describe the relationship, not a claim that the commit fixed the issue.
+    const selected = kind === "commit"
+      ? [...new Set<number>([...r.commit, ...observedMerges])]
+      : r[kind];
     lines.push(
       "**" + title + "**",
-      r[kind]
+      selected
         .map((id: number) => row(id, kind) + "：" + plain(evidence[id].excerpt))
         .join("\n") || none,
     );
@@ -398,7 +504,10 @@ async function main() {
   );
   console.log(lines.join("\n\n"));
 }
-main().catch((err) => {
-  console.error(err.message);
-  process.exitCode = 1;
-});
+const entryUrl =
+  process.argv[1] && pathToFileURL(resolve(process.argv[1])).href;
+if (import.meta.url === entryUrl)
+  main().catch((err) => {
+    console.error(err.message);
+    process.exitCode = 1;
+  });

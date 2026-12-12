@@ -6,13 +6,19 @@ GitHub issue 또는 pull request를 코드, 커밋, CI 링크가 포함된 읽�
 
 ## 명령 하나로 사용해 보기
 
-아래 GitHub Release URL을 사용하세요. `maintainerkit`이라는 이름의 스코프 없는 npm 패키지는 다른 프로젝트입니다.
+[gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief)를 사용하세요. npm의 `maintainerkit`은 다른 프로젝트입니다.
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+아래 GitHub Release 명령은 대체 방법으로 유지합니다.
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-이 공개 v0.2.5 실행에는 Node.js 20.12+와 npm이 필요합니다. 첫 실행 시 GitHub에서 공개 tarball을 다운로드하고 npm으로 캐시합니다. 체크아웃, 전역 설치, GitHub 토큰, 모델 키는 필요하지 않지만 익명 GitHub 제한으로 인해 실제 실행이 차단될 수 있습니다. 출력은 샘플링되고 범위가 제한되며, 전체 리포지토리 스캔이나 독립적인 검증이 아닙니다.
+위의 대체 GitHub Release 명령에는 Node.js 20.12+와 npm이 필요합니다. 이 명령의 첫 실행 시 GitHub에서 공개 tarball을 다운로드하고 npm으로 캐시합니다. 체크아웃, 전역 설치, GitHub 토큰, 모델 키는 필요하지 않지만 익명 GitHub 제한으로 인해 실제 실행이 차단될 수 있습니다. 출력은 샘플링되고 범위가 제한되며, 전체 리포지토리 스캔이나 독립적인 검증이 아닙니다.
 
 따옴표로 묶인 대상만 전체 Issue 또는 PR URL로 바꾸세요. 예를 들어 `https://github.com/amannn/action-semantic-pull-request/issues/294` 또는 `https://github.com/amannn/action-semantic-pull-request/pull/295/files`와 같습니다. 끝에 붙는 `/files`, `/commits`, `/checks`, 쿼리 문자열, 프래그먼트도 사용할 수 있습니다.
 

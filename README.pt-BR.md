@@ -6,13 +6,19 @@ Transforme uma issue ou pull request do GitHub em um relatório de triagem somen
 
 ## Experimente com um único comando
 
-Use a URL do GitHub Release abaixo. O pacote npm sem escopo chamado `maintainerkit` é um projeto diferente.
+Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). O pacote `maintainerkit` no npm pertence a outro projeto.
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+O comando do GitHub Release abaixo continua disponível como alternativa.
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-Esta execução pública da v0.2.5 requer Node.js 20.12+ e npm. A primeira execução baixa o tarball público do GitHub e o armazena em cache com o npm; não é necessário fazer checkout, instalar globalmente, usar um token do GitHub ou uma chave de modelo, embora os limites do GitHub para usuários anônimos ainda possam bloquear uma execução ao vivo. A saída é amostrada e limitada; não é uma varredura completa do repositório nem uma verificação independente.
+O comando alternativo do GitHub Release acima requer Node.js 20.12+ e npm. Sua primeira execução baixa o tarball público do GitHub e o armazena em cache com o npm; não é necessário fazer checkout, instalar globalmente, usar um token do GitHub ou uma chave de modelo, embora os limites do GitHub para usuários anônimos ainda possam bloquear uma execução ao vivo. A saída é amostrada e limitada; não é uma varredura completa do repositório nem uma verificação independente.
 
 Substitua apenas o alvo entre aspas por uma URL completa de issue ou PR, como `https://github.com/amannn/action-semantic-pull-request/issues/294` ou `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Os sufixos `/files`, `/commits` e `/checks`, strings de consulta e fragmentos são aceitos.
 

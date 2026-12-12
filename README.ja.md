@@ -6,13 +6,19 @@ GitHub の issue または pull request を、コード、コミット、CI へ�
 
 ## 1 つのコマンドで試す
 
-以下の GitHub Release URL を使用してください。`maintainerkit` という名前のスコープなし npm パッケージは、別のプロジェクトです。
+[gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief) を使用してください。npm の `maintainerkit` は別のプロジェクトです。
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+以下の GitHub Release コマンドは代替手段として残します。
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-この公開 v0.2.5 の実行には Node.js 20.12+ と npm が必要です。初回実行時は GitHub から公開 tarball をダウンロードし、npm でキャッシュします。チェックアウト、グローバルインストール、GitHub トークン、モデルキーは不要ですが、匿名の GitHub 制限によってライブ実行が妨げられる場合があります。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
+上記の代替 GitHub Release コマンドには Node.js 20.12+ と npm が必要です。このコマンドの初回実行時は GitHub から公開 tarball をダウンロードし、npm でキャッシュします。チェックアウト、グローバルインストール、GitHub トークン、モデルキーは不要ですが、匿名の GitHub 制限によってライブ実行が妨げられる場合があります。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
 
 引用符で囲まれたターゲットだけを、完全な Issue または PR の URL に置き換えてください。たとえば `https://github.com/amannn/action-semantic-pull-request/issues/294` や `https://github.com/amannn/action-semantic-pull-request/pull/295/files` です。末尾の `/files`、`/commits`、`/checks`、クエリ文字列、フラグメントも使用できます。
 

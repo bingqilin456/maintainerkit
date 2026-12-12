@@ -6,13 +6,19 @@ Turn a GitHub issue or pull request into a read-only triage brief with links to 
 
 ## Try it in one command
 
-Use the GitHub Release URL below. The unscoped npm package named `maintainerkit` is a different project.
+Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). The `maintainerkit` package on npm belongs to another project.
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+The GitHub Release command below remains a fallback.
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-This public v0.2.5 run needs Node.js 20.12+ and npm. The first run downloads the public tarball from GitHub and caches it with npm; no checkout, global install, GitHub token, or model key is needed, although anonymous GitHub limits can still block a live run. Output is sampled and bounded, not a full repository scan or independent verification.
+The fallback GitHub Release command above requires Node.js 20.12+ and npm. Its first run downloads the public tarball from GitHub and caches it with npm; no checkout, global install, GitHub token, or model key is needed, although anonymous GitHub limits can still block a live run. Output is sampled and bounded, not a full repository scan or independent verification.
 
 Replace only the quoted target with a full Issue or PR URL, such as `https://github.com/amannn/action-semantic-pull-request/issues/294` or `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Trailing `/files`, `/commits`, `/checks`, query strings, and fragments are accepted.
 

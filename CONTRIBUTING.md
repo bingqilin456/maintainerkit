@@ -38,6 +38,8 @@ There are two local packaging paths:
 
 Neither command publishes a package. The npm candidate uses an explicit file allowlist so local documents and configuration are not included.
 
+Before publishing a release, update the npm example in all seven README files to the new version and keep both the npm and GitHub Release entry points intact. `npm run pack:npm` verifies that every README file in the package allowlist has exactly one npm example and that each example version matches `package.json`.
+
 By contributing, you agree that your contribution is licensed under this repository's MIT License.
 
 ## Security reports

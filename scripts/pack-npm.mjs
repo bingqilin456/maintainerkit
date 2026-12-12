@@ -109,35 +109,33 @@ try {
 
   writeFileSync(cliPath, cli.replace(maintainerKitUsage, npmUsage), "utf8");
 
-  const readmePath = join(temporaryRoot, "README.md");
-  const readme = readFileSync(readmePath, "utf8");
-  const sectionHeading = "## npm package vs release binary";
+  const readmeFiles = packageFiles.filter((file) =>
+    /^README(?:\.[^.]+)?\.md$/.test(file),
+  );
 
-  if (!readme.includes(sectionHeading)) {
-    const intro = "Turn a GitHub issue or pull request into a read-only triage brief";
-    const introIndex = readme.indexOf(intro);
+  if (readmeFiles.length !== 7) {
+    throw Error(
+      `Expected seven README files in packageFiles, found ${readmeFiles.length}: ${readmeFiles.join(", ")}`,
+    );
+  }
 
-    if (introIndex === -1) {
-      throw Error("Could not find README introduction for npm section");
+  const npmExamplePrefix = `npx --yes ${packageName}@`;
+
+  for (const file of readmeFiles) {
+    const readme = readFileSync(join(temporaryRoot, file), "utf8");
+    const npmExampleCount = readme.split(npmExamplePrefix).length - 1;
+
+    if (npmExampleCount !== 1) {
+      throw Error(
+        `Expected exactly one npm example in ${file}, found ${npmExampleCount}`,
+      );
     }
 
-    const npmSection = `${sectionHeading}
-
-Run the npm package with:
-
-\`\`\`sh
-npx --yes ${packageName}@${packageVersion} 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
-\`\`\`
-
-The npm package is named \`${packageName}\`. The downloadable GitHub Release tarball keeps the binary name \`maintainerkit\`.
-
-`;
-
-    writeFileSync(
-      readmePath,
-      `${readme.slice(0, introIndex)}${npmSection}${readme.slice(introIndex)}`,
-      "utf8",
-    );
+    if (!readme.includes(`${npmExamplePrefix}${packageVersion} `)) {
+      throw Error(
+        `${file} npm example must use package version ${packageVersion}`,
+      );
+    }
   }
 
   const npmExecPath = process.env.npm_execpath;

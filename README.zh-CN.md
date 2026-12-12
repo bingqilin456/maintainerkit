@@ -6,13 +6,19 @@
 
 ## 一条命令试用
 
-请使用下方 GitHub Release URL。npm 上同名且未加作用域的 `maintainerkit` 包是另一个项目。
+请使用 [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief)。npm 上的 `maintainerkit` 属于另一个项目。
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+下方 GitHub Release 命令保留为备选。
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-这次公开的 v0.2.5 运行需要 Node.js 20.12+ 和 npm。首次运行会从 GitHub 下载公开 tarball，并通过 npm 缓存；不需要 checkout、全局安装、GitHub token 或模型密钥，但匿名 GitHub 限额仍可能阻止实时运行。输出经过采样且有边界，并不等同于完整仓库扫描或独立验证。
+上方备选的 GitHub Release 命令需要 Node.js 20.12+ 和 npm。该命令首次运行会从 GitHub 下载公开 tarball，并通过 npm 缓存；不需要 checkout、全局安装、GitHub token 或模型密钥，但匿名 GitHub 限额仍可能阻止实时运行。输出经过采样且有边界，并不等同于完整仓库扫描或独立验证。
 
 只需替换引号中的目标，填入完整的 Issue 或 PR URL，例如 `https://github.com/amannn/action-semantic-pull-request/issues/294` 或 `https://github.com/amannn/action-semantic-pull-request/pull/295/files`。末尾的 `/files`、`/commits`、`/checks`、查询字符串和片段均可接受。
 

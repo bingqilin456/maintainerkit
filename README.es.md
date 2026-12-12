@@ -6,13 +6,19 @@ Convierte una issue o un pull request de GitHub en un informe de triaje de solo 
 
 ## Pruébalo con un solo comando
 
-Use la URL de GitHub Release que aparece a continuación. El paquete npm sin alcance llamado `maintainerkit` es un proyecto diferente.
+Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). El paquete `maintainerkit` de npm pertenece a otro proyecto.
+
+```sh
+npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+```
+
+El comando de GitHub Release que aparece a continuación sigue disponible como alternativa.
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-Esta ejecución pública de v0.2.5 requiere Node.js 20.12+ y npm. La primera ejecución descarga el tarball público desde GitHub y lo almacena en caché con npm; no se necesita un checkout, una instalación global, un token de GitHub ni una clave de modelo, aunque los límites de GitHub para usuarios anónimos pueden bloquear una ejecución en vivo. La salida se muestrea y es acotada; no es un escaneo completo del repositorio ni una verificación independiente.
+El comando alternativo de GitHub Release anterior requiere Node.js 20.12+ y npm. Su primera ejecución descarga el tarball público desde GitHub y lo almacena en caché con npm; no se necesita un checkout, una instalación global, un token de GitHub ni una clave de modelo, aunque los límites de GitHub para usuarios anónimos pueden bloquear una ejecución en vivo. La salida se muestrea y es acotada; no es un escaneo completo del repositorio ni una verificación independiente.
 
 Reemplace solo el destino entre comillas por una URL completa de issue o PR, como `https://github.com/amannn/action-semantic-pull-request/issues/294` o `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Se aceptan los sufijos `/files`, `/commits` y `/checks`, las cadenas de consulta y los fragmentos.
 

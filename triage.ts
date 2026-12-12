@@ -114,6 +114,7 @@ export type EvidenceBundle = {
 
 const MAX_PULL_LOOKUPS = 20;
 const MAX_ISSUE_LOOKUPS = 20;
+const MAX_COMMIT_LINKS = 3;
 const MAX_REFERENCE_TEXT = 100_000;
 const MAX_PATCH_EXCERPT = 1_200;
 const issueCodeFilePattern =
@@ -147,6 +148,8 @@ export const HELP_TEXT =
 const githubPullUrl =
   /(?<![\w])https:\/\/github\.com\/[^\s<>"'`]+/gi;
 const githubIssueUrl =
+  /(?<![\w])https:\/\/github\.com\/[^\s<>"'`]+/gi;
+const githubCommitUrl =
   /(?<![\w])https:\/\/github\.com\/[^\s<>"'`]+/gi;
 const shorthandIssueReference =
   /(?<![\w/#])(?:([\w.-]+\/[\w.-]+))?#([1-9]\d*)(?![\w/])/g;
@@ -807,6 +810,44 @@ export function sameRepoIssueIds(
       if (ids.length < max) add(candidate.id);
     });
   return ids;
+}
+
+export function sameRepoCommitShas(
+  text: string,
+  repo: string,
+  limit = MAX_COMMIT_LINKS,
+): string[] {
+  const shas: string[] = [];
+  const seen = new Set<string>();
+  const max = Math.max(0, Math.floor(limit));
+  if (!max) return shas;
+  const [expectedOwner, expectedName] = repo.split("/");
+  for (const match of text
+    .slice(0, MAX_REFERENCE_TEXT)
+    .matchAll(githubCommitUrl)) {
+    let url: URL;
+    try {
+      url = new URL(match[0].replace(/[)\].,;:!?*_~]+$/, ""));
+    } catch {
+      continue;
+    }
+    const parts =
+      /^\/([^/]+)\/([^/]+)\/commit\/([a-f0-9]{40})\/?$/.exec(url.pathname);
+    if (
+      url.origin !== "https://github.com" ||
+      url.username ||
+      url.password ||
+      !parts ||
+      parts[1].toLowerCase() !== expectedOwner.toLowerCase() ||
+      parts[2].toLowerCase() !== expectedName.toLowerCase() ||
+      seen.has(parts[3])
+    )
+      continue;
+    seen.add(parts[3]);
+    shas.push(parts[3]);
+    if (shas.length === max) break;
+  }
+  return shas;
 }
 
 // Removed files are absent at the PR head, so only trust GitHub's pinned blob URL.
@@ -1727,6 +1768,48 @@ async function main() {
         });
       }
     }
+    const existingCommitShas = new Set(
+      evidence
+        .filter((item) => item.kind === "commit")
+        .map((item) => item.url.match(/\/commit\/([a-f0-9]{40})$/i)?.[1])
+        .filter((sha): sha is string => Boolean(sha))
+        .map((sha) => sha.toLowerCase()),
+    );
+    const linkedCommitShas = sameRepoCommitShas(
+      [
+        body,
+        ...timeline
+          .filter((event) => event.event === "commented" && event.body)
+          .map((event) => event.body!),
+      ].join("\n"),
+      repo,
+    ).filter((sha) => !existingCommitShas.has(sha));
+    for (const sha of linkedCommitShas) {
+      const linkedCommit = await optional<Commit | null>(
+        "Issue 正文或评论引用的 Commit",
+        "commit referenced by issue body or comment",
+        get<Commit>(root + "/commits/" + sha),
+        null,
+      );
+      if (linkedCommit?.sha.toLowerCase() !== sha) continue;
+      evidence.push({
+        kind: "commit",
+        label:
+          sha.slice(0, 10) +
+          " · " +
+          say(
+            "仅被 Issue 正文或评论引用，未确认修复",
+            "referenced only by issue body or comment; fix not confirmed",
+          ),
+        url: webpage + "/commit/" + sha,
+        excerpt:
+          say(
+            "Issue 正文或评论引用的 Commit：",
+            "Commit referenced by issue body or comment: ",
+          ) + linkedCommit.commit.message.slice(0, 400),
+      });
+    }
+    // Linked issue text can explain a commit, but it must not manufacture CI evidence.
     for (const [sha, reason] of [...shas].slice(0, 5))
       await collectCi(sha, reason);
 

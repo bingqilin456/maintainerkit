@@ -24,6 +24,7 @@ import {
   renderEvidenceBundle,
   renderReport,
   renderTriageOutput,
+  sameRepoCommitShas,
   sameRepoIssueIds,
   sameRepoPullIds,
   selectIssueCodeLines,
@@ -243,6 +244,8 @@ function runMockedEvidenceOnly(
     collectionFixture?: "healthy" | "overflow";
     explicitTextFixture?: boolean;
     explicitCodeFixture?: boolean;
+    commitReferenceFixture?: boolean;
+    lang?: "en" | "zh";
   } = {},
 ) {
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
@@ -261,8 +264,15 @@ const pullRequestFailure = process.env.MOCK_PULL_REQUEST_FAILURE || "";
 const collectionFixture = process.env.MOCK_COLLECTION_FIXTURE || "";
 const explicitTextFixture = process.env.MOCK_EXPLICIT_TEXT_FIXTURE === "1";
 const explicitCodeFixture = process.env.MOCK_EXPLICIT_CODE_FIXTURE === "1";
+const commitReferenceFixture = process.env.MOCK_COMMIT_REFERENCE_FIXTURE === "1";
 let rateLimitSent = false;
 const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const referencedCommitSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const missingCommitSha = "dddddddddddddddddddddddddddddddddddddddd";
+const timelineCommitSha = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const linkedPullHeadSha = "ffffffffffffffffffffffffffffffffffffffff";
+const mergedCommitSha = "9999999999999999999999999999999999999999";
+const foreignCommitSha = "8888888888888888888888888888888888888888";
 const response = (status, body, headers = {}) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -289,7 +299,11 @@ globalThis.fetch = async (input, init = {}) => {
       body:
         target === "pr"
           ? "Improves cache lookups."
-          : explicitCodeFixture
+          : commitReferenceFixture
+            ? "The discussion links https://github.com/Acme/Widget/commit/" +
+              referencedCommitSha +
+              "."
+            : explicitCodeFixture
             ? "The backend is in \x60backend/internal/debate/neon_dojo.go\x60, the stylesheet is \x60frontend/src/styles/theme.css\x60, and the scenario notes are \x60docs/debate-context.md\x60. Generic terms \x60personalModel\x60 and \x60probe.py\x60 are not path references."
             : explicitTextFixture
             ? "Check \x60frontend/src/styles/theme.css\x60 and \x60README.md\x60 for \x60ThemeBackgroundContract\x60. Standalone README.md and docs/guide.md are not references."
@@ -300,7 +314,32 @@ globalThis.fetch = async (input, init = {}) => {
       ...(target === "pr" ? { pull_request: {} } : {}),
     });
   }
-  if (url.includes("/issues/7/timeline")) return response(200, []);
+  if (url.includes("/issues/7/timeline")) {
+    if (!commitReferenceFixture) return response(200, []);
+    return response(200, [
+      {
+        event: "committed",
+        commit_url:
+          "https://api.github.com/repos/acme/widget/commits/" +
+          timelineCommitSha,
+      },
+      {
+        event: "commented",
+        body:
+          "The same link is https://github.com/acme/widget/commit/" +
+          referencedCommitSha +
+          ". A missing commit is https://github.com/acme/widget/commit/" +
+          missingCommitSha +
+          ". Reject the abbreviated link https://github.com/acme/widget/commit/" +
+          referencedCommitSha.slice(0, 7) +
+          " and the foreign link https://github.com/acme/other/commit/" +
+          foreignCommitSha +
+          ". The timeline already has https://github.com/acme/widget/commit/" +
+          timelineCommitSha +
+          ". See https://github.com/acme/widget/pull/9.",
+      },
+    ]);
+  }
   if (target === "pr" && url === "https://api.github.com/repos/acme/widget/pulls/7") {
     if (pullRequestFailure === "detail")
       return response(429, {}, { "retry-after": "4" });
@@ -317,6 +356,22 @@ globalThis.fetch = async (input, init = {}) => {
       commits: collectionFixture === "overflow" ? 21 : 1,
     });
   }
+  if (
+    commitReferenceFixture &&
+    url === "https://api.github.com/repos/acme/widget/pulls/9"
+  )
+    return response(200, {
+      title: "Candidate fix",
+      draft: false,
+      merged: true,
+      merge_commit_sha: mergedCommitSha,
+      base: { ref: "main" },
+      head: { ref: "fix/crash", sha: linkedPullHeadSha },
+      additions: 2,
+      deletions: 1,
+      changed_files: 1,
+      commits: 1,
+    });
   if (
     target === "pr" &&
     url.startsWith("https://api.github.com/repos/acme/widget/pulls/7/files")
@@ -414,6 +469,46 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.includes("/issues?state=all")) return response(200, []);
   if (url === "https://api.github.com/repos/acme/widget")
     return response(200, { default_branch: "main" });
+  if (
+    commitReferenceFixture &&
+    url ===
+      "https://api.github.com/repos/acme/widget/commits/" +
+        referencedCommitSha
+  )
+    return response(200, {
+      sha: referencedCommitSha,
+      commit: { message: "Handle the reported crash" },
+    });
+  if (
+    commitReferenceFixture &&
+    url ===
+      "https://api.github.com/repos/acme/widget/commits/" + missingCommitSha
+  )
+    return response(404, {});
+  if (
+    commitReferenceFixture &&
+    (url ===
+      "https://api.github.com/repos/acme/widget/commits/" +
+        timelineCommitSha +
+        "/check-runs?per_page=100" ||
+      url ===
+        "https://api.github.com/repos/acme/widget/commits/" +
+          linkedPullHeadSha +
+          "/check-runs?per_page=100")
+  )
+    return response(200, { total_count: 0, check_runs: [] });
+  if (
+    commitReferenceFixture &&
+    (url ===
+      "https://api.github.com/repos/acme/widget/commits/" +
+        timelineCommitSha +
+        "/status?per_page=100" ||
+      url ===
+        "https://api.github.com/repos/acme/widget/commits/" +
+          linkedPullHeadSha +
+          "/status?per_page=100")
+  )
+    return response(200, { total_count: 0, statuses: [] });
   if (url.includes("/commits?per_page=20"))
     return response(200, [
       { sha, commit: { message: "Recent work on crash handling" } },
@@ -502,6 +597,7 @@ process.on("exit", () => {
     MOCK_COLLECTION_FIXTURE: options.collectionFixture ?? "",
     MOCK_EXPLICIT_TEXT_FIXTURE: options.explicitTextFixture ? "1" : "",
     MOCK_EXPLICIT_CODE_FIXTURE: options.explicitCodeFixture ? "1" : "",
+    MOCK_COMMIT_REFERENCE_FIXTURE: options.commitReferenceFixture ? "1" : "",
     OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
   };
   if (options.githubToken)
@@ -519,7 +615,7 @@ process.on("exit", () => {
         "--format",
         "json",
         "--lang",
-        "en",
+        options.lang ?? "en",
       ],
       {
         cwd: directory,
@@ -1434,6 +1530,33 @@ test("caps distinct pull request references", () => {
   assert.deepEqual(sameRepoPullIds(text, "acme/widget", 2), ["1", "2"]);
 });
 
+test("extracts capped deduplicated exact same-repository commit URLs", () => {
+  const first = "a".repeat(40);
+  const second = "b".repeat(40);
+  const third = "c".repeat(40);
+  const text = [
+    `See https://github.com/Acme/Widget/commit/${first}.`,
+    `Duplicate https://github.com/acme/widget/commit/${first}#diff`,
+    `Accept https://github.com/acme/widget/commit/${second}?plain=1`,
+    `Accept https://github.com/acme/widget/commit/${third}/`,
+    `Reject abbreviated https://github.com/acme/widget/commit/${third.slice(0, 7)}`,
+    `Reject extra path https://github.com/acme/widget/commit/${third}/files`,
+    `Reject foreign https://github.com/acme/other/commit/${third}`,
+    `Reject lookalike https://github.com.evil/acme/widget/commit/${third}`,
+    `Reject uppercase https://github.com/acme/widget/commit/${"D".repeat(40)}`,
+  ].join("\n");
+
+  assert.deepEqual(sameRepoCommitShas(text, "acme/widget"), [
+    first,
+    second,
+    third,
+  ]);
+  assert.deepEqual(sameRepoCommitShas(text, "acme/widget", 2), [
+    first,
+    second,
+  ]);
+});
+
 test("extracts bounded deduplicated same-repository issue references", () => {
   const text = [
     "Fixes #12 and acme/widget#34.",
@@ -1451,6 +1574,80 @@ test("extracts bounded deduplicated same-repository issue references", () => {
     "56",
   ]);
   assert.deepEqual(sameRepoIssueIds(text, "acme/widget", 2), ["12", "34"]);
+});
+
+test("validates issue and comment commit links without changing evidence priority", () => {
+  const recentCommitSha = "a".repeat(40);
+  const referencedCommitSha = "b".repeat(40);
+  const missingCommitSha = "d".repeat(40);
+  const timelineCommitSha = "e".repeat(40);
+  const mergedCommitSha = "9".repeat(40);
+  const foreignCommitSha = "8".repeat(40);
+
+  for (const lang of ["en", "zh"] as const) {
+    const { result, requests } = runMockedEvidenceOnly({
+      commitReferenceFixture: true,
+      lang,
+    });
+    assert.equal(result.status, 0, result.stderr);
+
+    const output = JSON.parse(result.stdout);
+    const commitEvidence = output.evidence.filter(
+      (item: { kind: string }) => item.kind === "commit",
+    );
+    assert.deepEqual(
+      commitEvidence.map(
+        (item: { url: string }) => item.url.split("/").pop(),
+      ),
+      [
+        recentCommitSha,
+        timelineCommitSha,
+        mergedCommitSha,
+        referencedCommitSha,
+      ],
+    );
+
+    const referencedEvidence = commitEvidence.find(
+      (item: { url: string }) => item.url.endsWith(referencedCommitSha),
+    );
+    assert.ok(referencedEvidence);
+    assert.match(referencedEvidence.excerpt, /Handle the reported crash/);
+    assert.match(
+      referencedEvidence.label,
+      lang === "en"
+        ? /referenced only by issue body or comment; fix not confirmed/
+        : /仅被 Issue 正文或评论引用，未确认修复/,
+    );
+
+    const commitLookups = requests
+      .map((request) => request.url)
+      .filter((url) =>
+        /^https:\/\/api\.github\.com\/repos\/acme\/widget\/commits\/[a-f0-9]{40}$/.test(
+          url,
+        ),
+      );
+    assert.deepEqual(commitLookups, [
+      "https://api.github.com/repos/acme/widget/commits/" +
+        referencedCommitSha,
+      "https://api.github.com/repos/acme/widget/commits/" + missingCommitSha,
+    ]);
+    assert.ok(
+      requests.every(
+        (request) =>
+          !request.url.includes(foreignCommitSha) &&
+          !request.url.includes(
+            "/commits/" + referencedCommitSha + "/check-runs",
+          ) &&
+          !request.url.includes(
+            "/commits/" + referencedCommitSha + "/status",
+          ),
+      ),
+    );
+    assert.match(
+      output.collectionLimits.join("\n"),
+      /GitHub HTTP 404: \/repos\/acme\/widget\/commits\/d{40}/,
+    );
+  }
 });
 
 test("uses only verified commit-pinned GitHub blob URLs for pull request files", () => {

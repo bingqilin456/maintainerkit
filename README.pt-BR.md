@@ -6,21 +6,37 @@ Transforme uma issue ou pull request do GitHub em um relatório de triagem somen
 
 ## Experimente com um único comando
 
+Requer Node.js 20.12+ e npm.
+
 Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). O pacote `maintainerkit` no npm pertence a outro projeto.
+
+O primeiro comando é uma verificação de evidências sem credenciais. Ele lê dados públicos do GitHub e imprime um pacote de evidências; não chama um modelo.
 
 ```sh
 npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-O comando do GitHub Release abaixo continua disponível como alternativa.
+`--evidence-only` também lê o GitHub, portanto os limites anônimos do GitHub podem bloquear uma execução ao vivo.
+
+O segundo comando gera um relatório completo de triagem com modelo. Configure primeiro tanto `GITHUB_TOKEN` quanto `OPENAI_API_KEY`. O comando do GitHub Release abaixo continua disponível como ponto de entrada alternativo.
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-O comando alternativo do GitHub Release acima requer Node.js 20.12+ e npm. Sua primeira execução baixa o tarball público do GitHub e o armazena em cache com o npm; não é necessário fazer checkout, instalar globalmente, usar um token do GitHub ou uma chave de modelo, embora os limites do GitHub para usuários anônimos ainda possam bloquear uma execução ao vivo. A saída é amostrada e limitada; não é uma varredura completa do repositório nem uma verificação independente.
+Sua primeira execução baixa o tarball público da v0.2.5 do GitHub e o armazena em cache com o npm; não é necessário fazer checkout nem instalar globalmente. A saída é amostrada e limitada; não é uma varredura completa do repositório nem uma verificação independente.
 
 Substitua apenas o alvo entre aspas por uma URL completa de issue ou PR, como `https://github.com/amannn/action-semantic-pull-request/issues/294` ou `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Os sufixos `/files`, `/commits` e `/checks`, strings de consulta e fragmentos são aceitos.
+
+Para usar o ponto de entrada npm e gerar o relatório completo, configure as duas variáveis de ambiente e remova `--evidence-only` do primeiro comando.
+
+### Já testou?
+
+- **Ajudou:** conte qual evidência ou campo do relatório fez diferença.
+- **Não ficou claro:** indique o comando, campo ou texto que ficou confuso.
+- **Não consegui executar:** inclua o alvo público, o comando usado e a saída de erro sem segredos.
+
+Use o [modelo de feedback para mantenedores](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md). Não inclua tokens de acesso, repositórios privados nem outros dados privados. Para uma primeira avaliação guiada e para entender o limite de dados, consulte o [guia piloto para mantenedores](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/maintainer-pilot.md).
 
 ## Exemplo de evidência
 

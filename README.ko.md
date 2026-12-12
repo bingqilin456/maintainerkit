@@ -6,21 +6,37 @@ GitHub issue 또는 pull request를 코드, 커밋, CI 링크가 포함된 읽�
 
 ## 명령 하나로 사용해 보기
 
+Node.js 20.12+와 npm이 필요합니다.
+
 [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief)를 사용하세요. npm의 `maintainerkit`은 다른 프로젝트입니다.
+
+첫 번째 명령은 자격 증명 없이 증거를 확인하는 경로입니다. 공개 GitHub 데이터를 읽고 증거 패킷을 출력하며 모델은 호출하지 않습니다.
 
 ```sh
 npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-아래 GitHub Release 명령은 대체 방법으로 유지합니다.
+`--evidence-only`도 GitHub를 읽으므로 익명 GitHub 제한으로 실제 실행이 차단될 수 있습니다.
+
+두 번째 명령은 완전한 모델 트리아지 보고서를 생성합니다. 먼저 `GITHUB_TOKEN`과 `OPENAI_API_KEY`를 모두 설정하세요. 아래 GitHub Release 명령은 대체 진입점으로 유지합니다.
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-위의 대체 GitHub Release 명령에는 Node.js 20.12+와 npm이 필요합니다. 이 명령의 첫 실행 시 GitHub에서 공개 tarball을 다운로드하고 npm으로 캐시합니다. 체크아웃, 전역 설치, GitHub 토큰, 모델 키는 필요하지 않지만 익명 GitHub 제한으로 인해 실제 실행이 차단될 수 있습니다. 출력은 샘플링되고 범위가 제한되며, 전체 리포지토리 스캔이나 독립적인 검증이 아닙니다.
+이 명령의 첫 실행 시 GitHub에서 공개 v0.2.5 tarball을 다운로드하고 npm으로 캐시합니다. 체크아웃이나 전역 설치가 필요하지 않습니다. 출력은 샘플링되고 범위가 제한되며, 전체 리포지토리 스캔이나 독립적인 검증이 아닙니다.
 
 따옴표로 묶인 대상만 전체 Issue 또는 PR URL로 바꾸세요. 예를 들어 `https://github.com/amannn/action-semantic-pull-request/issues/294` 또는 `https://github.com/amannn/action-semantic-pull-request/pull/295/files`와 같습니다. 끝에 붙는 `/files`, `/commits`, `/checks`, 쿼리 문자열, 프래그먼트도 사용할 수 있습니다.
+
+npm 진입점으로 전체 보고서를 생성하려면 두 환경 변수를 설정하고 첫 번째 명령에서 `--evidence-only`를 제거하세요.
+
+### 사용해 보셨나요?
+
+- **도움이 되었습니다:** 어떤 증거 또는 보고서 필드가 유용했는지 알려 주세요.
+- **이해하기 어려웠습니다:** 불명확했던 명령, 필드 또는 문구를 알려 주세요.
+- **실행하지 못했습니다:** 공개 대상, 실행한 명령, 비밀 정보가 없는 오류 출력을 포함해 주세요.
+
+[메인테이너 피드백 템플릿](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md)을 사용하세요. 액세스 토큰, 비공개 리포지토리 또는 기타 비공개 데이터를 포함하지 마세요. 안내에 따른 첫 시도와 데이터 경계는 [메인테이너 파일럿 안내](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/maintainer-pilot.md)를 참고하세요.
 
 ## 샘플 증거
 

@@ -8,7 +8,15 @@ Thanks for trying MaintainerKit. Keep this concise and use only public informati
 
 **Version**
 
-<!-- For example: 0.2.0, or a release tarball/commit identifier. -->
+<!-- For example: 0.2.5, or a release tarball/commit identifier. -->
+
+**Operating system and shell (optional)**
+
+<!-- For example: Windows 11 with PowerShell 7. -->
+
+**Node.js and npm versions (optional)**
+
+<!-- For example: Node.js 20.19.5 with npm 10. -->
 
 **Public target and command**
 

@@ -6,21 +6,37 @@ GitHub の issue または pull request を、コード、コミット、CI へ�
 
 ## 1 つのコマンドで試す
 
+Node.js 20.12+ と npm が必要です。
+
 [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief) を使用してください。npm の `maintainerkit` は別のプロジェクトです。
+
+最初のコマンドは、認証情報を必要としないエビデンス確認です。公開 GitHub データを読み取り、エビデンスパケットを出力しますが、モデルは呼び出しません。
 
 ```sh
 npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-以下の GitHub Release コマンドは代替手段として残します。
+`--evidence-only` も GitHub を読み取るため、匿名 GitHub の制限によってライブ実行が妨げられる場合があります。
+
+2 つ目のコマンドは、完全なモデルトリアージレポートを生成します。先に `GITHUB_TOKEN` と `OPENAI_API_KEY` の両方を設定してください。以下の GitHub Release コマンドは代替の入口として残します。
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-上記の代替 GitHub Release コマンドには Node.js 20.12+ と npm が必要です。このコマンドの初回実行時は GitHub から公開 tarball をダウンロードし、npm でキャッシュします。チェックアウト、グローバルインストール、GitHub トークン、モデルキーは不要ですが、匿名の GitHub 制限によってライブ実行が妨げられる場合があります。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
+このコマンドの初回実行時は GitHub から公開 v0.2.5 tarball をダウンロードし、npm でキャッシュします。チェックアウトやグローバルインストールは不要です。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
 
 引用符で囲まれたターゲットだけを、完全な Issue または PR の URL に置き換えてください。たとえば `https://github.com/amannn/action-semantic-pull-request/issues/294` や `https://github.com/amannn/action-semantic-pull-request/pull/295/files` です。末尾の `/files`、`/commits`、`/checks`、クエリ文字列、フラグメントも使用できます。
+
+完全なレポートを npm の入口で生成するには、2 つの環境変数を設定し、最初のコマンドから `--evidence-only` を外してください。
+
+### 試しましたか？
+
+- **役に立った:** どのエビデンスまたはレポート項目が役立ったか教えてください。
+- **分かりにくかった:** 不明だったコマンド、項目、または表現を指摘してください。
+- **実行できなかった:** 公開対象、実行したコマンド、秘密情報を含まないエラー出力を添えてください。
+
+[メンテナーフィードバックテンプレート](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md)を使用してください。アクセストークン、非公開リポジトリ、その他の非公開データを含めないでください。案内付きの初回試用とデータ境界については、[メンテナー向け試用ガイド](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/maintainer-pilot.md)を参照してください。
 
 ## サンプルエビデンス
 

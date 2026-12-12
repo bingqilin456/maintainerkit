@@ -6,21 +6,37 @@
 
 ## 用一個指令試用
 
+需要 Node.js 20.12+ 和 npm。
+
 請使用 [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief)。npm 上的 `maintainerkit` 屬於另一個專案。
+
+第一個指令是免金鑰的證據檢查。它會讀取公開 GitHub 資料並輸出證據包，不會呼叫模型。
 
 ```sh
 npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-下方 GitHub Release 指令保留為備選。
+`--evidence-only` 仍會讀取 GitHub，因此匿名 GitHub 限額可能阻止即時執行。
+
+第二個指令會產生完整的模型分流報告。請先同時設定 `GITHUB_TOKEN` 和 `OPENAI_API_KEY`。下方 GitHub Release 指令保留為備選入口。
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-上方備選的 GitHub Release 指令需要 Node.js 20.12+ 和 npm。該指令第一次執行會從 GitHub 下載公開 tarball，並透過 npm 快取；不需要 checkout、全域安裝、GitHub token 或模型金鑰，但匿名 GitHub 限額仍可能阻止即時執行。輸出經過抽樣且有範圍限制，並不等同於完整儲存庫掃描或獨立驗證。
+該指令第一次執行會從 GitHub 下載公開的 v0.2.5 tarball，並透過 npm 快取；不需要 checkout 或全域安裝。輸出經過抽樣且有範圍限制，並不等同於完整儲存庫掃描或獨立驗證。
 
 只需替換引號中的目標，填入完整的 Issue 或 PR URL，例如 `https://github.com/amannn/action-semantic-pull-request/issues/294` 或 `https://github.com/amannn/action-semantic-pull-request/pull/295/files`。結尾的 `/files`、`/commits`、`/checks`、查詢字串和片段都可接受。
+
+如果希望透過 npm 入口產生完整報告，請設定兩個環境變數，並在第一個指令中移除 `--evidence-only`。
+
+### 試過了嗎？
+
+- **有幫助：** 請告訴我們哪項證據或哪個報告欄位真正幫上了忙。
+- **看不懂：** 請指出不清楚的指令、欄位或文案。
+- **沒有跑通：** 請附上公開目標、實際指令，以及不含金鑰的錯誤輸出。
+
+請使用[維護者意見回饋範本](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md)。請勿包含存取權杖、私有儲存庫或其他私有資料。若想依步驟完成首次試用並了解資料邊界，請查看[維護者試用指南](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/maintainer-pilot.md)。
 
 ## 範例證據
 

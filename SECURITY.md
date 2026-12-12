@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-Security fixes are provided for the current `0.1.x` release line.
+Security fixes are provided for the current `0.2.x` release line. This statement
+does not promise a support period for future versions.
 
 ## Reporting a vulnerability
 

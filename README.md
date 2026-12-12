@@ -6,21 +6,37 @@ Turn a GitHub issue or pull request into a read-only triage brief with links to 
 
 ## Try it in one command
 
+Requires Node.js 20.12+ and npm.
+
 Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). The `maintainerkit` package on npm belongs to another project.
+
+The first command is a credential-free evidence check. It reads public GitHub data and prints an evidence packet; it does not call a model.
 
 ```sh
 npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-The GitHub Release command below remains a fallback.
+`--evidence-only` still reads GitHub, so anonymous GitHub limits can block a live run.
+
+The second command generates a complete model triage report. Set both `GITHUB_TOKEN` and `OPENAI_API_KEY` first. The GitHub Release command below remains the fallback entry point.
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-The fallback GitHub Release command above requires Node.js 20.12+ and npm. Its first run downloads the public tarball from GitHub and caches it with npm; no checkout, global install, GitHub token, or model key is needed, although anonymous GitHub limits can still block a live run. Output is sampled and bounded, not a full repository scan or independent verification.
+Its first run downloads the public v0.2.5 tarball from GitHub and caches it with npm; no checkout or global install is needed. Output is sampled and bounded, not a full repository scan or independent verification.
 
 Replace only the quoted target with a full Issue or PR URL, such as `https://github.com/amannn/action-semantic-pull-request/issues/294` or `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Trailing `/files`, `/commits`, `/checks`, query strings, and fragments are accepted.
+
+To use the npm entry point for the full report, set both environment variables and remove `--evidence-only` from the first command.
+
+### Tried it?
+
+- **It helped:** tell us which evidence or report field made the difference.
+- **It was confusing:** point to the command, field, or wording that was unclear.
+- **It did not run:** include the public target, command, and non-secret error output.
+
+Use the [maintainer feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md). Do not include access tokens, private repositories, or other private data. For a guided first trial and the data boundary, see the [maintainer pilot](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/maintainer-pilot.md).
 
 ## Sample evidence
 

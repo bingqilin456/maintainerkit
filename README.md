@@ -4,6 +4,8 @@
 
 Turn a GitHub issue or pull request into a read-only triage brief with links to code, commits and CI. Output is available in Chinese and English. The command never writes to the repository, posts comments, changes labels, approves or merges pull requests, or runs the reported code.
 
+[See a real PR example before installing (English / 中文)](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/intro.md)
+
 ## Try it in one command
 
 Requires Node.js 20.12+ and npm.

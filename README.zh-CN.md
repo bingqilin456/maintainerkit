@@ -4,6 +4,8 @@
 
 把 GitHub issue 或 pull request 转成一份只读的分诊简报，并附上代码、提交和 CI 链接。CLI 报告只支持中文和英文。该命令绝不会写入仓库、发布评论、更改标签、批准或合并 pull request，也不会运行报告中涉及的代码。
 
+[安装前先看一个真实 PR 的分诊示例（中文 / English）](https://github.com/bingqilin456/maintainerkit/blob/main/docs/adoption/intro.md)
+
 ## 一条命令试用
 
 需要 Node.js 20.12+ 和 npm。

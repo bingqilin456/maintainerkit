@@ -1,26 +1,35 @@
 # MaintainerKit
 
-Turn one GitHub issue or pull request into a **read-only triage brief** in Chinese or English. Run it on a public repository without installing anything there. It does not post comments, change labels, approve or merge pull requests, or run the reported code.
+Turn a GitHub issue or pull request into a read-only triage brief with links to code, commits and CI. Output is available in Chinese and English. The command never writes to the repository, posts comments, changes labels, approves or merges pull requests, or runs the reported code.
 
-## First run
+## Try it in one command
 
-MaintainerKit 0.2.5 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
+Use the GitHub Release URL below. The unscoped npm package named `maintainerkit` is a different project.
 
 ```sh
 npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. v0.2.5 keeps the existing collection caps: each run is a bounded sample, not a complete repository scan. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
+This public v0.2.5 run needs Node.js 20.12+ and npm. The first run downloads the public tarball from GitHub and caches it with npm; no checkout, global install, GitHub token, or model key is needed, although anonymous GitHub limits can still block a live run. Output is sampled and bounded, not a full repository scan or independent verification.
 
-The v0.2.5 evidence collector narrows tree-verified explicit-file behavior. When an Issue cites one or more repository source paths that exist in the permitted tree, code candidates are limited to those cited files, and generic code-search augmentation is skipped. Verified stylesheets and Markdown remain file-only evidence but do not suppress the path-keyword fallback or authenticated code search. Without a verified explicit source path, that existing fallback remains. The collector can retain an explicit file as commit-pinned file evidence even when it cannot verify a line match. This is a bounded sample, not a full repository scan; retaining a cited file does not establish that its contents are relevant.
+Replace only the quoted target with a full Issue or PR URL, such as `https://github.com/amannn/action-semantic-pull-request/issues/294` or `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Trailing `/files`, `/commits`, `/checks`, query strings, and fragments are accepted.
 
-If the live command is blocked, open the [credential-free PR #295 evidence excerpt](docs/validation/public-cases.md#credential-free-pr-295-evidence-excerpt) to inspect one observed result without GitHub or model credentials. To report a reproducible problem or suggest a documentation improvement, use the repo-owned [release feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md).
+## Sample evidence
+
+The examples below come from author-run self-tests. They show observed output, not independent adoption, endorsement, or correctness verification.
+
+- **[DebateForge #42](https://github.com/bingqilin456/DebateForge/issues/42):** on the same commit, [`ebf4aa0`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), the code evidence count fell from 22 in v0.2.4 to 7 in v0.2.5. Here is one commit-pinned link from each of the three issue-cited paths: [`theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css) (file-level), [`DojoView.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/views/DojoView.vue#L713), and [`App.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/App.vue#L385). Neither run recorded a collection limit. The smaller sample is not proof that all seven links are correct or relevant.
+- **PR #295:** This is a v0.1.0 author observation. The [public record](https://github.com/amannn/action-semantic-pull-request/pull/295) associates the PR with 2 changed files, including pinned [`src/parseConfig.js`](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js), 1 commit at [`1337dc5`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3), and linked issue [`#294`](https://github.com/amannn/action-semantic-pull-request/issues/294). The excerpt recorded 0 CI records and no collection limits; that does not mean the PR was untested or correct.
+
+Inspect the [full PR #295 excerpt](docs/validation/public-cases.md#credential-free-pr-295-evidence-excerpt) or [public validation details](docs/validation/public-cases.md). If one evidence link is missing or unhelpful, report that link, without private data, through the repo-owned [feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md).
 
 ## Authentication and limits
 
 `GITHUB_TOKEN` is optional for public `--evidence-only` runs, but recommended. Anonymous GitHub API access is limited to 60 requests per hour, and the allowance is usually shared with everyone behind the same IP address. That limit can prevent a live run even when the package downloaded successfully. Use a read-only token for authenticated limits.
 
 GitHub's authenticated code-search endpoint cannot be used anonymously. A run without a token therefore has no code-search coverage, and any resulting collection limit belongs in the evidence packet.
+
+In v0.2.5, when an issue cites repository source paths verified in the permitted tree, code candidates are limited to those named files and generic code search is skipped. Verified stylesheets and Markdown remain file-only evidence, so the path-keyword fallback and authenticated code search still apply. Without a verified explicit source path, that fallback remains.
 
 A full AI report still requires both `GITHUB_TOKEN` and `OPENAI_API_KEY`. `--evidence-only` never calls the model.
 

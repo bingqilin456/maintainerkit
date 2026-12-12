@@ -13,8 +13,10 @@ Node.js 20.12+ と npm が必要です。
 最初のコマンドは、認証情報を必要としないエビデンス確認です。公開 GitHub データを読み取り、エビデンスパケットを出力しますが、モデルは呼び出しません。
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+`--registry` オプションにより、`npx` は設定済みの古い可能性があるミラーではなく、npm の公式レジストリを使用します。
 
 `--evidence-only` も GitHub を読み取るため、匿名 GitHub の制限によってライブ実行が妨げられる場合があります。
 

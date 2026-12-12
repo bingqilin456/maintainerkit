@@ -13,8 +13,10 @@ Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). The `maint
 The first command is a credential-free evidence check. It reads public GitHub data and prints an evidence packet; it does not call a model.
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+The `--registry` option makes `npx` use the official npm registry instead of a possibly stale configured mirror.
 
 `--evidence-only` still reads GitHub, so anonymous GitHub limits can block a live run.
 

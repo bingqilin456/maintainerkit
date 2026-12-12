@@ -13,8 +13,10 @@ Node.js 20.12+와 npm이 필요합니다.
 첫 번째 명령은 자격 증명 없이 증거를 확인하는 경로입니다. 공개 GitHub 데이터를 읽고 증거 패킷을 출력하며 모델은 호출하지 않습니다.
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+`--registry` 옵션을 사용하면 `npx`가 지연될 수 있는 구성된 미러 대신 npm 공식 레지스트리를 사용합니다.
 
 `--evidence-only`도 GitHub를 읽으므로 익명 GitHub 제한으로 실제 실행이 차단될 수 있습니다.
 

@@ -13,8 +13,10 @@
 第一条命令是无需密钥的证据检查。它会读取公开 GitHub 数据并打印证据包，不会调用模型。
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+`--registry` 参数会让 `npx` 使用 npm 官方 registry，而不是可能滞后的已配置镜像。
 
 `--evidence-only` 仍会读取 GitHub，因此匿名 GitHub 限额可能阻止实时运行。
 

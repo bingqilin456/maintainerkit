@@ -119,7 +119,7 @@ try {
     );
   }
 
-  const npmExamplePrefix = `npx --yes ${packageName}@`;
+  const npmExamplePrefix = `npx --yes --registry=https://registry.npmjs.org/ ${packageName}@`;
 
   for (const file of readmeFiles) {
     const readme = readFileSync(join(temporaryRoot, file), "utf8");
@@ -127,13 +127,13 @@ try {
 
     if (npmExampleCount !== 1) {
       throw Error(
-        `Expected exactly one npm example in ${file}, found ${npmExampleCount}`,
+        `Expected exactly one official-registry npm example in ${file}, found ${npmExampleCount}`,
       );
     }
 
     if (!readme.includes(`${npmExamplePrefix}${packageVersion} `)) {
       throw Error(
-        `${file} npm example must use package version ${packageVersion}`,
+        `${file} official-registry npm example must use package version ${packageVersion}`,
       );
     }
   }

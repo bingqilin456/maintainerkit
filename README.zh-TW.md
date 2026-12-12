@@ -13,8 +13,10 @@
 第一個指令是免金鑰的證據檢查。它會讀取公開 GitHub 資料並輸出證據包，不會呼叫模型。
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+`--registry` 參數會讓 `npx` 使用 npm 官方 registry，而不是可能落後的已設定鏡像。
 
 `--evidence-only` 仍會讀取 GitHub，因此匿名 GitHub 限額可能阻止即時執行。
 

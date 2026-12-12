@@ -8,13 +8,15 @@ Convierte una issue o un pull request de GitHub en un informe de triaje de solo 
 
 Requiere Node.js 20.12+ y npm.
 
-Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). El paquete `maintainerkit` de npm pertenece a otro proyecto.
+Usa [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). El paquete `maintainerkit` de npm pertenece a otro proyecto.
 
 El primer comando es una comprobación de evidencia sin credenciales. Lee datos públicos de GitHub e imprime un paquete de evidencia; no llama a un modelo.
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+La opción `--registry` hace que `npx` use el registro oficial de npm en lugar de un espejo configurado que podría estar desactualizado.
 
 `--evidence-only` también lee GitHub, por lo que los límites anónimos de GitHub pueden bloquear una ejecución en vivo.
 

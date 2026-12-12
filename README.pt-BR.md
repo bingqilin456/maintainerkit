@@ -13,8 +13,10 @@ Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). O pacote `
 O primeiro comando é uma verificação de evidências sem credenciais. Ele lê dados públicos do GitHub e imprime um pacote de evidências; não chama um modelo.
 
 ```sh
-npx --yes gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
+
+A opção `--registry` faz o `npx` usar o registro oficial do npm em vez de um espelho configurado que pode estar desatualizado.
 
 `--evidence-only` também lê o GitHub, portanto os limites anônimos do GitHub podem bloquear uma execução ao vivo.
 

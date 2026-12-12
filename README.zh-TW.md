@@ -13,7 +13,7 @@
 第一個指令是免金鑰的證據檢查。它會讀取公開 GitHub 資料並輸出證據包，不會呼叫模型。
 
 ```sh
-npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.6 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
 `--registry` 參數會讓 `npx` 使用 npm 官方 registry，而不是可能落後的已設定鏡像。
@@ -23,10 +23,10 @@ npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/a
 第二個指令會產生完整的模型分流報告。請先同時設定 `GITHUB_TOKEN` 和 `OPENAI_API_KEY`。下方 GitHub Release 指令保留為備選入口。
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-該指令第一次執行會從 GitHub 下載公開的 v0.2.5 tarball，並透過 npm 快取；不需要 checkout 或全域安裝。輸出經過抽樣且有範圍限制，並不等同於完整儲存庫掃描或獨立驗證。
+該指令第一次執行會從 GitHub 下載公開的 v0.2.6 tarball，並透過 npm 快取；不需要 checkout 或全域安裝。輸出經過抽樣且有範圍限制，並不等同於完整儲存庫掃描或獨立驗證。
 
 只需替換引號中的目標，填入完整的 Issue 或 PR URL，例如 `https://github.com/amannn/action-semantic-pull-request/issues/294` 或 `https://github.com/amannn/action-semantic-pull-request/pull/295/files`。結尾的 `/files`、`/commits`、`/checks`、查詢字串和片段都可接受。
 
@@ -43,6 +43,8 @@ npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/
 ## 範例證據
 
 下列範例來自作者自行執行的自測。它們顯示的是觀察到的輸出，不代表獨立採用、背書或正確性驗證。
+
+v0.2.6 會從問題單內文和留言中驗證最多 3 條同儲存庫完整提交連結，僅作參考，不代表已確認的修復。
 
 - **[DebateForge #42](https://github.com/bingqilin456/DebateForge/issues/42)：** 在同一個提交 [`ebf4aa0`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482) 上，程式碼證據數量從 v0.2.4 中的 22 項降至 v0.2.5 中的 7 項。以下是問題單所引用的三個路徑各自的一個固定到提交連結：[`theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css)（檔案層級）、[`DojoView.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/views/DojoView.vue#L713) 和 [`App.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/App.vue#L385)。兩次執行均未記錄蒐集上限。較小的樣本不能證明全部七個連結都正確或相關。
 - **PR #295：** 這是一項 v0.1.0 的作者觀察。[公開紀錄](https://github.com/amannn/action-semantic-pull-request/pull/295) 將該 PR 與 2 個已變更檔案關聯，其中包括固定到提交的 [`src/parseConfig.js`](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js)、[`1337dc5`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3) 的一項提交，以及連結的問題單 [`#294`](https://github.com/amannn/action-semantic-pull-request/issues/294)。摘錄記錄了 0 筆 CI 紀錄且沒有蒐集上限；這不代表該 PR 未經測試或必然正確。
@@ -112,10 +114,10 @@ npx tsx triage.ts -v
 
 ## 選用的常駐安裝
 
-第一次執行的指令不會永久安裝 MaintainerKit。僅當你希望持續使用 `maintainerkit` 指令時，才安裝公開的 v0.2.5 tarball：
+第一次執行的指令不會永久安裝 MaintainerKit。僅當你希望持續使用 `maintainerkit` 指令時，才安裝公開的 v0.2.6 tarball：
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz
 maintainerkit --help
 maintainerkit --version
 ```

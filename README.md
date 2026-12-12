@@ -15,7 +15,7 @@ Use [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). The `maint
 The first command is a credential-free evidence check. It reads public GitHub data and prints an evidence packet; it does not call a model.
 
 ```sh
-npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.6 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
 The `--registry` option makes `npx` use the official npm registry instead of a possibly stale configured mirror.
@@ -25,10 +25,10 @@ The `--registry` option makes `npx` use the official npm registry instead of a p
 The second command generates a complete model triage report. Set both `GITHUB_TOKEN` and `OPENAI_API_KEY` first. The GitHub Release command below remains the fallback entry point.
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-Its first run downloads the public v0.2.5 tarball from GitHub and caches it with npm; no checkout or global install is needed. Output is sampled and bounded, not a full repository scan or independent verification.
+Its first run downloads the public v0.2.6 tarball from GitHub and caches it with npm; no checkout or global install is needed. Output is sampled and bounded, not a full repository scan or independent verification.
 
 Replace only the quoted target with a full Issue or PR URL, such as `https://github.com/amannn/action-semantic-pull-request/issues/294` or `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Trailing `/files`, `/commits`, `/checks`, query strings, and fragments are accepted.
 
@@ -45,6 +45,8 @@ Use the [maintainer feedback template](https://github.com/bingqilin456/maintaine
 ## Sample evidence
 
 The examples below come from author-run self-tests. They show observed output, not independent adoption, endorsement, or correctness verification.
+
+In v0.2.6, up to three full same-repository commit links from the issue body and comments are verified as references, not as confirmed fixes.
 
 - **[DebateForge #42](https://github.com/bingqilin456/DebateForge/issues/42):** on the same commit, [`ebf4aa0`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), the code evidence count fell from 22 in v0.2.4 to 7 in v0.2.5. Here is one commit-pinned link from each of the three issue-cited paths: [`theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css) (file-level), [`DojoView.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/views/DojoView.vue#L713), and [`App.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/App.vue#L385). Neither run recorded a collection limit. The smaller sample is not proof that all seven links are correct or relevant.
 - **PR #295:** This is a v0.1.0 author observation. The [public record](https://github.com/amannn/action-semantic-pull-request/pull/295) associates the PR with 2 changed files, including pinned [`src/parseConfig.js`](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js), 1 commit at [`1337dc5`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3), and linked issue [`#294`](https://github.com/amannn/action-semantic-pull-request/issues/294). The excerpt recorded 0 CI records and no collection limits; that does not mean the PR was untested or correct.
@@ -114,10 +116,10 @@ npx tsx triage.ts -v
 
 ## Optional persistent install
 
-The first-run command does not install MaintainerKit permanently. Install the public v0.2.5 tarball only if you want an ongoing `maintainerkit` command:
+The first-run command does not install MaintainerKit permanently. Install the public v0.2.6 tarball only if you want an ongoing `maintainerkit` command:
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz
 maintainerkit --help
 maintainerkit --version
 ```

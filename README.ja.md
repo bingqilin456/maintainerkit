@@ -13,7 +13,7 @@ Node.js 20.12+ と npm が必要です。
 最初のコマンドは、認証情報を必要としないエビデンス確認です。公開 GitHub データを読み取り、エビデンスパケットを出力しますが、モデルは呼び出しません。
 
 ```sh
-npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.6 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
 `--registry` オプションにより、`npx` は設定済みの古い可能性があるミラーではなく、npm の公式レジストリを使用します。
@@ -23,10 +23,10 @@ npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/a
 2 つ目のコマンドは、完全なモデルトリアージレポートを生成します。先に `GITHUB_TOKEN` と `OPENAI_API_KEY` の両方を設定してください。以下の GitHub Release コマンドは代替の入口として残します。
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-このコマンドの初回実行時は GitHub から公開 v0.2.5 tarball をダウンロードし、npm でキャッシュします。チェックアウトやグローバルインストールは不要です。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
+このコマンドの初回実行時は GitHub から公開 v0.2.6 tarball をダウンロードし、npm でキャッシュします。チェックアウトやグローバルインストールは不要です。出力はサンプリングされ、範囲が限定されており、リポジトリ全体のスキャンや独立した検証ではありません。
 
 引用符で囲まれたターゲットだけを、完全な Issue または PR の URL に置き換えてください。たとえば `https://github.com/amannn/action-semantic-pull-request/issues/294` や `https://github.com/amannn/action-semantic-pull-request/pull/295/files` です。末尾の `/files`、`/commits`、`/checks`、クエリ文字列、フラグメントも使用できます。
 
@@ -43,6 +43,8 @@ npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/
 ## サンプルエビデンス
 
 以下の例は、作者が実行したセルフテストによるものです。観測された出力を示しており、独立した採用、推奨、正確性の検証を意味するものではありません。
+
+v0.2.6 は、issue 本文とコメント内の同一リポジトリの完全なコミットリンクを最大 3 件、修正済みの証拠ではなく参考情報として検証します。
 
 - **[DebateForge #42](https://github.com/bingqilin456/DebateForge/issues/42):** 同じコミット [`ebf4aa0`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482) では、コードエビデンスの件数が v0.2.4 の 22 件から v0.2.5 の 7 件に減少しました。以下は、issue で引用された 3 つのパスのそれぞれから選ばれた、コミットに固定されたリンク 1 件ずつです。[`theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css)（ファイル単位）、[`DojoView.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/views/DojoView.vue#L713)、[`App.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/App.vue#L385)。どちらの実行でも収集制限は記録されていません。この小さいサンプルは、7 件のリンクすべてが正確または関連していることの証明ではありません。
 - **PR #295:** これは v0.1.0 の作者による観測です。[公開記録](https://github.com/amannn/action-semantic-pull-request/pull/295)では、この PR は 2 つの変更ファイルと関連付けられており、その中には固定された [`src/parseConfig.js`](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js)、[`1337dc5`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3) の 1 コミット、リンクされた issue [`#294`](https://github.com/amannn/action-semantic-pull-request/issues/294) が含まれます。抜粋には 0 件の CI 記録が記録され、収集制限もありませんでした。これは、PR が未テストまたは正確でなかったことを意味しません。
@@ -112,10 +114,10 @@ npx tsx triage.ts -v
 
 ## 任意の永続インストール
 
-初回実行コマンドでは、MaintainerKit は恒久的にインストールされません。継続的に `maintainerkit` コマンドを使用したい場合にだけ、公開 v0.2.5 tarball をインストールしてください。
+初回実行コマンドでは、MaintainerKit は恒久的にインストールされません。継続的に `maintainerkit` コマンドを使用したい場合にだけ、公開 v0.2.6 tarball をインストールしてください。
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz
 maintainerkit --help
 maintainerkit --version
 ```

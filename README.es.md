@@ -13,7 +13,7 @@ Usa [gh-triage-brief](https://www.npmjs.com/package/gh-triage-brief). El paquete
 El primer comando es una comprobación de evidencia sin credenciales. Lee datos públicos de GitHub e imprime un paquete de evidencia; no llama a un modelo.
 
 ```sh
-npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.5 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npx --yes --registry=https://registry.npmjs.org/ gh-triage-brief@0.2.6 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
 La opción `--registry` hace que `npx` use el registro oficial de npm en lugar de un espejo configurado que podría estar desactualizado.
@@ -23,10 +23,10 @@ La opción `--registry` hace que `npx` use el registro oficial de npm en lugar d
 El segundo comando genera un informe completo de triaje con modelo. Configure primero tanto `GITHUB_TOKEN` como `OPENAI_API_KEY`. El comando de GitHub Release que aparece a continuación sigue disponible como entrada alternativa.
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --lang en
 ```
 
-Su primera ejecución descarga el tarball público de v0.2.5 desde GitHub y lo almacena en caché con npm; no se necesita un checkout ni una instalación global. La salida se muestrea y es acotada; no es un escaneo completo del repositorio ni una verificación independiente.
+Su primera ejecución descarga el tarball público de v0.2.6 desde GitHub y lo almacena en caché con npm; no se necesita un checkout ni una instalación global. La salida se muestrea y es acotada; no es un escaneo completo del repositorio ni una verificación independiente.
 
 Reemplace solo el destino entre comillas por una URL completa de issue o PR, como `https://github.com/amannn/action-semantic-pull-request/issues/294` o `https://github.com/amannn/action-semantic-pull-request/pull/295/files`. Se aceptan los sufijos `/files`, `/commits` y `/checks`, las cadenas de consulta y los fragmentos.
 
@@ -43,6 +43,8 @@ Use la [plantilla de comentarios para mantenedores](https://github.com/bingqilin
 ## Ejemplo de evidencia
 
 Los siguientes ejemplos provienen de autopruebas realizadas por el autor. Muestran la salida observada, no una adopción independiente, un respaldo ni una verificación de corrección.
+
+La v0.2.6 comprueba hasta tres enlaces completos a commits del mismo repositorio en el cuerpo y los comentarios de la issue como referencias, no como correcciones confirmadas.
 
 - **[DebateForge #42](https://github.com/bingqilin456/DebateForge/issues/42):** en el mismo commit, [`ebf4aa0`](https://github.com/bingqilin456/DebateForge/commit/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482), el recuento de evidencia de código bajó de 22 en v0.2.4 a 7 en v0.2.5. Aquí hay un enlace fijado a un commit de cada una de las tres rutas citadas en la issue: [`theme.css`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/styles/theme.css) (a nivel de archivo), [`DojoView.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/views/DojoView.vue#L713) y [`App.vue`](https://github.com/bingqilin456/DebateForge/blob/ebf4aa0566726c1f7cd0d8e4b8f0186bace20482/frontend/src/App.vue#L385). Ninguna ejecución registró un límite de recopilación. La muestra más pequeña no demuestra que los siete enlaces sean correctos o pertinentes.
 - **PR #295:** esta es una observación del autor de v0.1.0. El [registro público](https://github.com/amannn/action-semantic-pull-request/pull/295) asocia el PR con 2 archivos modificados, incluido [`src/parseConfig.js`](https://github.com/amannn/action-semantic-pull-request/blob/1337dc5030fa93125957053c3bddd98be5056de3/src/parseConfig.js) fijado, 1 commit en [`1337dc5`](https://github.com/amannn/action-semantic-pull-request/commit/1337dc5030fa93125957053c3bddd98be5056de3) y la issue vinculada [`#294`](https://github.com/amannn/action-semantic-pull-request/issues/294). El extracto registró 0 registros de CI y ningún límite de recopilación; eso no significa que el PR no se haya probado o que sea correcto.
@@ -112,10 +114,10 @@ npx tsx triage.ts -v
 
 ## Instalación persistente opcional
 
-El comando de primera ejecución no instala MaintainerKit de forma permanente. Instale el tarball público de v0.2.5 solo si desea tener un comando `maintainerkit` disponible de forma continua:
+El comando de primera ejecución no instala MaintainerKit de forma permanente. Instale el tarball público de v0.2.6 solo si desea tener un comando `maintainerkit` disponible de forma continua:
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.6/maintainerkit-0.2.6.tgz
 maintainerkit --help
 maintainerkit --version
 ```

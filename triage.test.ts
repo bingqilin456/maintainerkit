@@ -180,14 +180,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /GitHub Issue\/PR URL/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.5");
+  assert.equal(TRIAGE_VERSION, "0.2.6");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.5\r?\n$/],
+      ["--version", /^0\.2\.6\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,

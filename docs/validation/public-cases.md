@@ -1,16 +1,15 @@
 # Public-case reproducibility matrix
 
-## Current published release 0.2.5
+## Historical published release 0.2.5
 
-These are author acceptance results, not third-party adoption. npm's latest
-[`gh-triage-brief`](https://www.npmjs.com/package/gh-triage-brief) is `0.2.5`,
-and its installed bin name is `gh-triage-brief`. The local suite passed 42/42
+These are author acceptance results for that historical release, not third-party adoption.
+The [`gh-triage-brief`](https://www.npmjs.com/package/gh-triage-brief) installed bin name is `gh-triage-brief`. The local suite passed 42/42
 tests, and [CI run 48923765812](https://github.com/bingqilin456/maintainerkit/actions/runs/48923765812)
 is green. The public npm package completed an evidence-only smoke run on Windows
 against [PR #295](https://github.com/amannn/action-semantic-pull-request/pull/295)
 with head SHA `1337dc5030fa93125957053c3bddd98be5056de3`.
 
-These are author-run checks against public GitHub data on 2026-12-11 with mixed MaintainerKit versions (0.1.0, 0.2.0, 0.2.1, and 0.2.2) and Node.js 24.11.1. The version and author-run details in each row apply to that row; an older baseline is not a statement that its version is current. These are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
+These are author-run checks against public GitHub data on 2026-12-11 with mixed MaintainerKit versions (0.1.0, 0.2.0, 0.2.1, and 0.2.2) and Node.js 24.11.1. The version and author-run details in each row apply to that row; older baseline results remain historical. These are observations, not a rollout, adoption, outreach, endorsement, or general performance claim. Counts can drift as public data changes and may be capped by collection limits. A CI record is not proof that a change is correct.
 
 Run the commands from the repository root. The single-quoted arguments work in both PowerShell and POSIX shells. For public evidence-only runs, `GITHUB_TOKEN` is optional, although anonymous GitHub access is limited to 60 requests per hour and normally shared with everyone behind the same IP. An authenticated, read-only token raises that limit and enables code-search coverage. Full AI reports also require `OPENAI_API_KEY`. Collection limits describe bounded evidence, not a complete scan.
 

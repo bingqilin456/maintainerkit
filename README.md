@@ -4,15 +4,15 @@ Turn one GitHub issue or pull request into a **read-only triage brief** in Chine
 
 ## First run
 
-MaintainerKit 0.2.4 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
+MaintainerKit 0.2.5 is distributed from its GitHub Release. This cross-platform command downloads the public tarball and runs the CLI without a permanent install:
 
 ```sh
-npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.4/maintainerkit-0.2.4.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
+npm exec --yes --package=https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz -- maintainerkit 'amannn/action-semantic-pull-request#295' --evidence-only --lang en
 ```
 
-It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. v0.2.4 keeps the existing collection caps: each run is a bounded sample, not a complete repository scan. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
+It works in PowerShell and POSIX shells with Node.js 20.12+ and npm. The first run downloads from public GitHub and npm caches; no repository checkout, global install, model key, or GitHub token is required for this public evidence-only command. v0.2.5 keeps the existing collection caps: each run is a bounded sample, not a complete repository scan. Its output describes sampled upstream data and MaintainerKit's collection limits; it is not evidence of independent verification, independent adoption, or official approval by the upstream project.
 
-The v0.2.4 evidence collector keeps the v0.2.3 explicit-file behavior: it can retain an explicitly cited stylesheet or Markdown file that exists within the permitted repository tree as commit-pinned file evidence, even when it cannot verify a line match. This is a bounded explicit-file behavior, not generic code search, and retaining the file does not by itself prove that its contents are relevant.
+The v0.2.5 evidence collector narrows tree-verified explicit-file behavior. When an Issue cites one or more repository source paths that exist in the permitted tree, code candidates are limited to those cited files, and generic code-search augmentation is skipped. Verified stylesheets and Markdown remain file-only evidence but do not suppress the path-keyword fallback or authenticated code search. Without a verified explicit source path, that existing fallback remains. The collector can retain an explicit file as commit-pinned file evidence even when it cannot verify a line match. This is a bounded sample, not a full repository scan; retaining a cited file does not establish that its contents are relevant.
 
 If the live command is blocked, open the [credential-free PR #295 evidence excerpt](docs/validation/public-cases.md#credential-free-pr-295-evidence-excerpt) to inspect one observed result without GitHub or model credentials. To report a reproducible problem or suggest a documentation improvement, use the repo-owned [release feedback template](https://github.com/bingqilin456/maintainerkit/issues/new?template=maintainer-feedback.md).
 
@@ -77,10 +77,10 @@ npx tsx triage.ts -v
 
 ## Optional persistent install
 
-The first-run command does not install MaintainerKit permanently. Install the public v0.2.4 tarball only if you want an ongoing `maintainerkit` command:
+The first-run command does not install MaintainerKit permanently. Install the public v0.2.5 tarball only if you want an ongoing `maintainerkit` command:
 
 ```sh
-npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.4/maintainerkit-0.2.4.tgz
+npm install --global https://github.com/bingqilin456/maintainerkit/releases/download/v0.2.5/maintainerkit-0.2.5.tgz
 maintainerkit --help
 maintainerkit --version
 ```

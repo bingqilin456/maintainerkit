@@ -1775,14 +1775,6 @@ async function main() {
       .map((f) => f.path);
     const eligibleIssuePaths = paths.map((file) => file.path);
     const issueText = issue.title + "\n" + body;
-    const explicitCandidates = rankIssueCodePaths(
-      issueText,
-      eligibleIssuePaths,
-      terms,
-      5,
-      explicitTextPaths,
-    );
-    const candidates = new Set(explicitCandidates);
     const explicit = new Set(
       explicitIssueFilePaths(
         issueText,
@@ -1790,15 +1782,28 @@ async function main() {
         5,
       ),
     );
+    const hasExplicitSource = [...explicit].some(path => issueCodeFilePattern.test(path));
+    const candidates =
+      hasExplicitSource
+        ? new Set(explicit)
+        : new Set(
+            rankIssueCodePaths(
+              issueText,
+              eligibleIssuePaths,
+              terms,
+              5,
+              explicitTextPaths,
+            ),
+          );
     const term = terms.find((t) => /^[a-z][\w.-]+$/.test(t));
-    if (term && !githubToken) {
+    if (!hasExplicitSource && term && !githubToken) {
       notes.add(
         say(
           "匿名证据收集已跳过需要身份验证的 GitHub 代码搜索；代码候选仅按文件路径匹配。",
           "Anonymous evidence collection skipped authenticated GitHub code search; code candidates were matched by file path only.",
         ),
       );
-    } else if (term) {
+    } else if (!hasExplicitSource && term) {
       const result = await optional(
         "代码搜索",
         "code search",

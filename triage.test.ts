@@ -179,14 +179,14 @@ test("help and version parse before triage arguments and exit without credential
   assert.match(HELP_TEXT, /Usage: npx tsx triage\.ts/);
   assert.match(HELP_TEXT, /GitHub Issue\/PR URL/);
   assert.match(HELP_TEXT, /--evidence-only/);
-  assert.equal(TRIAGE_VERSION, "0.2.4");
+  assert.equal(TRIAGE_VERSION, "0.2.5");
 
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
   const emptyDirectory = mkdtempSync(join(tmpdir(), "maintainerkit-cli-"));
   try {
     for (const [flag, expected] of [
       ["--help", /Usage: npx tsx triage\.ts/],
-      ["--version", /^0\.2\.4\r?\n$/],
+      ["--version", /^0\.2\.5\r?\n$/],
     ] as const) {
       const result = spawnSync(process.execPath, [triagePath, flag], {
         cwd: emptyDirectory,
@@ -242,6 +242,7 @@ function runMockedEvidenceOnly(
     pullRequestFailure?: "detail" | "files" | "commits";
     collectionFixture?: "healthy" | "overflow";
     explicitTextFixture?: boolean;
+    explicitCodeFixture?: boolean;
   } = {},
 ) {
   const triagePath = fileURLToPath(new URL("./triage.ts", import.meta.url));
@@ -259,6 +260,7 @@ const target = process.env.MOCK_TARGET || "issue";
 const pullRequestFailure = process.env.MOCK_PULL_REQUEST_FAILURE || "";
 const collectionFixture = process.env.MOCK_COLLECTION_FIXTURE || "";
 const explicitTextFixture = process.env.MOCK_EXPLICIT_TEXT_FIXTURE === "1";
+const explicitCodeFixture = process.env.MOCK_EXPLICIT_CODE_FIXTURE === "1";
 let rateLimitSent = false;
 const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const response = (status, body, headers = {}) => ({
@@ -287,7 +289,9 @@ globalThis.fetch = async (input, init = {}) => {
       body:
         target === "pr"
           ? "Improves cache lookups."
-          : explicitTextFixture
+          : explicitCodeFixture
+            ? "The backend is in \x60backend/internal/debate/neon_dojo.go\x60, the stylesheet is \x60frontend/src/styles/theme.css\x60, and the scenario notes are \x60docs/debate-context.md\x60. Generic terms \x60personalModel\x60 and \x60probe.py\x60 are not path references."
+            : explicitTextFixture
             ? "Check \x60frontend/src/styles/theme.css\x60 and \x60README.md\x60 for \x60ThemeBackgroundContract\x60. Standalone README.md and docs/guide.md are not references."
             : "The save failure crashes the app",
       html_url: "https://github.com/acme/widget/issues/7",
@@ -428,6 +432,30 @@ globalThis.fetch = async (input, init = {}) => {
         },
         { path: "README.md", type: "blob", size: 80 },
         { path: "docs/guide.md", type: "blob", size: 80 },
+        ...(explicitCodeFixture
+          ? [
+              {
+                path: "backend/internal/debate/probe.py",
+                type: "blob",
+                size: 80,
+              },
+              {
+                path: "backend/internal/debate/neon_dojo.go",
+                type: "blob",
+                size: 80,
+              },
+              {
+                path: "frontend/src/components/debate/PersonalModelPanel.vue",
+                type: "blob",
+                size: 80,
+              },
+              {
+                path: "docs/debate-context.md",
+                type: "blob",
+                size: 80,
+              },
+            ]
+          : []),
       ],
       truncated: false,
     });
@@ -473,6 +501,7 @@ process.on("exit", () => {
     MOCK_PULL_REQUEST_FAILURE: options.pullRequestFailure ?? "",
     MOCK_COLLECTION_FIXTURE: options.collectionFixture ?? "",
     MOCK_EXPLICIT_TEXT_FIXTURE: options.explicitTextFixture ? "1" : "",
+    MOCK_EXPLICIT_CODE_FIXTURE: options.explicitCodeFixture ? "1" : "",
     OPENAI_API_KEY: "must-not-be-used-in-evidence-only",
   };
   if (options.githubToken)
@@ -554,7 +583,14 @@ test("explicit text references produce file-only evidence without generic scans"
   assert.ok(
     requests.every((request) => !request.url.includes("docs%2Fguide.md")),
   );
+  assert.ok(
+    requests.every((request) => !request.url.includes("/search/code")),
+  );
   const output = JSON.parse(result.stdout);
+  assert.match(
+    output.collectionLimits.join("\n"),
+    /skipped authenticated GitHub code search/i,
+  );
   const code = output.evidence.filter(
     (item: { kind: string }) => item.kind === "code",
   );
@@ -575,6 +611,49 @@ test("explicit text references produce file-only evidence without generic scans"
     assert.doesNotMatch(item.url, /#L\d+$/);
     assert.match(item.excerpt, /line matching is not performed/i);
   }
+});
+
+test("explicit text references still use authenticated code search", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    explicitTextFixture: true,
+    githubToken: "read-only-github-token",
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    requests.some((request) => request.url.includes("/search/code")),
+  );
+});
+
+test("tree-verified explicit source paths exclude generic candidates and code search", () => {
+  const { result, requests } = runMockedEvidenceOnly({
+    explicitCodeFixture: true,
+    githubToken: "read-only-github-token",
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    requests.every((request) => !request.url.includes("/search/code")),
+  );
+  assert.ok(
+    requests.every(
+      (request) =>
+        !request.url.includes("PersonalModelPanel.vue") &&
+        !request.url.includes("probe.py"),
+    ),
+  );
+
+  const output = JSON.parse(result.stdout);
+  assert.deepEqual(
+    output.evidence
+      .filter((item: { kind: string }) => item.kind === "code")
+      .map((item: { label: string }) => item.label),
+    [
+      "backend/internal/debate/neon_dojo.go",
+      "frontend/src/styles/theme.css",
+      "docs/debate-context.md",
+    ],
+  );
 });
 
 test("authenticated evidence-only keeps GitHub authorization and code search", () => {

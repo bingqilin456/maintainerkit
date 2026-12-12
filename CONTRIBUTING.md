@@ -29,6 +29,15 @@ Describe the user-visible change, the security boundary it affects, and the comm
 
 Do not include real access tokens, private issue content, or provider responses containing sensitive data in tests or fixtures.
 
+## Packaging
+
+There are two local packaging paths:
+
+- `npm pack` builds and packages the normal `maintainerkit` GitHub Release artifact.
+- `npm run pack:npm` builds the separately named `gh-triage-brief` npm candidate in an isolated temporary directory and writes `gh-triage-brief-<version>.tgz` to the repository root.
+
+Neither command publishes a package. The npm candidate uses an explicit file allowlist so local documents and configuration are not included.
+
 By contributing, you agree that your contribution is licensed under this repository's MIT License.
 
 ## Security reports

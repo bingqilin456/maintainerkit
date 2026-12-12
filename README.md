@@ -1,5 +1,7 @@
 # MaintainerKit
 
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md)
+
 Turn a GitHub issue or pull request into a read-only triage brief with links to code, commits and CI. Output is available in Chinese and English. The command never writes to the repository, posts comments, changes labels, approves or merges pull requests, or runs the reported code.
 
 ## Try it in one command
